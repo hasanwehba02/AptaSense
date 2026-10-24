@@ -84,7 +84,7 @@ it("shows a restricted operational detail and requires verification before disab
 	await screen.findByRole("heading", { name: "Operational order OP-1" });
 	expect(
 		screen.getByText(
-			"Verify patient identity using patient-presented details.",
+			"Ask the patient to present both details. Order selection is not identity confirmation.",
 		),
 	).toBeInTheDocument();
 	expect(
@@ -206,6 +206,38 @@ it("registers a sample only after fresh verification and keeps identity input ou
 		),
 	);
 	expect(screen.queryByText("PRESENTED-1")).not.toBeInTheDocument();
+});
+
+it("relocks follow-up actions when verification has already expired", async () => {
+	renderPage();
+	await screen.findByRole("heading", { name: "Operational order OP-1" });
+	mocks.requestPath.mockImplementation(
+		async (_method: string, path: string) => {
+			if (path === "/v1/station/orders/{orderId}") return order;
+			if (path === "/v1/orders/{orderId}/patient-identity-verifications")
+				return {
+					status: "VERIFIED",
+					verifiedAt: "2020-01-01T10:00:00.000Z",
+					expiresAt: "2020-01-01T10:15:00.000Z",
+				};
+		},
+	);
+	fireEvent.change(screen.getByLabelText("Patient-presented identifier"), {
+		target: { value: "PRESENTED-1" },
+	});
+	fireEvent.change(screen.getByLabelText("Patient-presented date of birth"), {
+		target: { value: "1990-01-01" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Verify identity" }));
+	await screen.findByText(/Identity verification expired at/);
+	expect(
+		screen.getByRole("button", { name: "Register sample" }),
+	).toBeDisabled();
+	expect(
+		screen.getByText(
+			"Verify identity before registering or verifying a sample.",
+		),
+	).toBeInTheDocument();
 });
 
 it("starts only with a configured local simulator UUID and stops polling at terminal status", async () => {

@@ -24,6 +24,26 @@ const statuses: OrderStatus[] = [
 const openStatuses = new Set(["REQUESTED", "IN_PROGRESS"]);
 const label = (value: string) => value.replaceAll("_", " ");
 
+function statusClass(status: string) {
+	if (status === "FAILED" || status === "CANCELLED")
+		return "badge badge-danger";
+	if (status === "PARTIAL") return "badge badge-warning";
+	if (status === "IN_PROGRESS") return "badge badge-accent";
+	return "badge badge-neutral";
+}
+
+function nextStep(order: {
+	status: string;
+	sampleStatus: { verified: number };
+	activeAttempt: { status: string } | null;
+}) {
+	if (!openStatuses.has(order.status)) return "No station action";
+	if (order.activeAttempt?.status === "RUNNING") return "Monitor attempt";
+	if (order.activeAttempt?.status === "CREATED") return "Start reader";
+	if (order.sampleStatus.verified > 0) return "Create attempt";
+	return "Verify identity & sample";
+}
+
 export function StationOrdersWorklist() {
 	const client = useApiClient();
 	const [sourceCode, setSourceCode] = useState("");
@@ -85,43 +105,78 @@ export function StationOrdersWorklist() {
 	return (
 		<section aria-labelledby="station-orders-title">
 			<h2 id="station-orders-title">Work queue</h2>
-			<form onSubmit={applyFilters}>
-				<label htmlFor="station-source">Source code</label>
-				<input
-					id="station-source"
-					value={sourceCode}
-					onChange={(event) => setSourceCode(event.target.value)}
-				/>
-				<label htmlFor="station-status">Status</label>
-				<select
-					id="station-status"
-					value={status}
-					onChange={(event) =>
-						setStatus(event.target.value as OrderStatus | "")
-					}
-				>
-					<option value="">Default queue</option>
-					{statuses.map((value) => (
-						<option key={value} value={value}>
-							{label(value)}
-						</option>
-					))}
-				</select>
-				<label htmlFor="station-ordered-from">Ordered from</label>
-				<input
-					id="station-ordered-from"
-					type="datetime-local"
-					value={orderedFrom}
-					onChange={(event) => setOrderedFrom(event.target.value)}
-				/>
-				<label htmlFor="station-ordered-before">Ordered before</label>
-				<input
-					id="station-ordered-before"
-					type="datetime-local"
-					value={orderedBefore}
-					onChange={(event) => setOrderedBefore(event.target.value)}
-				/>
-				<button type="submit">Apply filters</button>
+			<form onSubmit={applyFilters} className="worklist-filters" noValidate>
+				<div className="filter-field">
+					<label htmlFor="station-source">Source code</label>
+					<input
+						autoComplete="off"
+						id="station-source"
+						name="sourceCode"
+						placeholder="e.g. CLINIC_A"
+						spellCheck={false}
+						value={sourceCode}
+						onChange={(event) => setSourceCode(event.target.value)}
+					/>
+				</div>
+				<div className="filter-field">
+					<label htmlFor="station-status">Status</label>
+					<select
+						id="station-status"
+						name="status"
+						value={status}
+						onChange={(event) =>
+							setStatus(event.target.value as OrderStatus | "")
+						}
+					>
+						<option value="">Default queue</option>
+						{statuses.map((value) => (
+							<option key={value} value={value}>
+								{label(value)}
+							</option>
+						))}
+					</select>
+				</div>
+				<div className="filter-field">
+					<label htmlFor="station-ordered-from">Ordered from</label>
+					<input
+						id="station-ordered-from"
+						name="orderedFrom"
+						type="datetime-local"
+						value={orderedFrom}
+						onChange={(event) => setOrderedFrom(event.target.value)}
+					/>
+				</div>
+				<div className="filter-field">
+					<label htmlFor="station-ordered-before">Ordered before</label>
+					<input
+						id="station-ordered-before"
+						name="orderedBefore"
+						type="datetime-local"
+						value={orderedBefore}
+						onChange={(event) => setOrderedBefore(event.target.value)}
+					/>
+				</div>
+				<div className="filter-actions">
+					<button type="submit" className="btn btn-primary btn-sm">
+						Apply filters
+					</button>
+					<button
+						type="button"
+						className="btn btn-secondary btn-sm"
+						onClick={() => {
+							setSourceCode("");
+							setStatus("");
+							setOrderedFrom("");
+							setOrderedBefore("");
+							setFilterError("");
+							setCursors([undefined]);
+							setPollStartedAt(Date.now());
+							setFilters({ limit: 25 });
+						}}
+					>
+						Reset
+					</button>
+				</div>
 				{filterError ? <p role="alert">{filterError}</p> : null}
 			</form>
 			{query.isPending ? (
@@ -151,10 +206,15 @@ export function StationOrdersWorklist() {
 			{query.data && !query.isError ? (
 				<>
 					{query.data.items.length === 0 ? (
-						<p>No orders match these filters.</p>
+						<div className="worklist-empty">
+							<p className="worklist-empty-heading">
+								No orders match these filters.
+							</p>
+							<p>Adjust the filters or check back when work is assigned.</p>
+						</div>
 					) : (
-						<div style={{ overflowX: "auto" }}>
-							<table>
+						<div className="table-wrapper">
+							<table aria-label="Authorized testing station work queue">
 								<caption>Authorized testing station work queue</caption>
 								<thead>
 									<tr>
@@ -162,6 +222,7 @@ export function StationOrdersWorklist() {
 										<th scope="col">Source</th>
 										<th scope="col">Priority</th>
 										<th scope="col">Status</th>
+										<th scope="col">Next step</th>
 										<th scope="col">Samples</th>
 										<th scope="col">Active attempt</th>
 									</tr>
@@ -171,8 +232,23 @@ export function StationOrdersWorklist() {
 										<tr key={order.id}>
 											<td>{new Date(order.orderedAt).toLocaleString()}</td>
 											<td>{order.integrationSourceCode}</td>
-											<td>{label(order.priority)}</td>
-											<td>{label(order.status)}</td>
+											<td>
+												<span
+													className={
+														order.priority === "URGENT"
+															? "badge badge-warning"
+															: "badge badge-neutral"
+													}
+												>
+													{label(order.priority)}
+												</span>
+											</td>
+											<td>
+												<span className={statusClass(order.status)}>
+													{label(order.status)}
+												</span>
+											</td>
+											<td className="station-next-step">{nextStep(order)}</td>
 											<td>
 												{order.sampleStatus.total} total ·{" "}
 												{order.sampleStatus.verified} verified ·{" "}
@@ -194,17 +270,19 @@ export function StationOrdersWorklist() {
 							</table>
 						</div>
 					)}
-					<nav aria-label="Station order pages">
+					<nav aria-label="Station order pages" className="worklist-pagination">
 						<button
 							type="button"
+							className="btn btn-secondary btn-sm"
 							disabled={cursors.length === 1}
 							onClick={() => setCursors((current) => current.slice(0, -1))}
 						>
 							Previous
 						</button>
-						<span>Page {cursors.length}</span>
+						<span className="pagination-info">Page {cursors.length}</span>
 						<button
 							type="button"
+							className="btn btn-secondary btn-sm"
 							disabled={!query.data.nextCursor}
 							onClick={() => {
 								if (query.data.nextCursor)

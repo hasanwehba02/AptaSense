@@ -33,6 +33,7 @@ describe("parseEnvironment", () => {
 			attemptTimeoutScanIntervalMs: 30_000,
 			attemptTimeoutBatchSize: 100,
 			readerRawPayloadRetentionDays: 30,
+			corsAllowedOrigins: [],
 		});
 	});
 

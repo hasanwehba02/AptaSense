@@ -1644,6 +1644,193 @@ tr:hover td {
 }
 
 /* ==========================================================================
+   D3 — Testing Station
+   ========================================================================== */
+
+.station-dashboard,
+.station-detail {
+	max-width: var(--width-prose);
+}
+
+.station-polling-note {
+	font-size: var(--font-size-meta);
+	color: var(--color-ink-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.station-next-step {
+	font-weight: var(--font-weight-medium);
+	min-width: 150px;
+}
+
+.station-back-link {
+	display: inline-block;
+	margin-bottom: var(--space-4);
+}
+
+.station-detail-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-4);
+	padding-bottom: var(--space-4);
+	margin-bottom: var(--space-4);
+	border-bottom: 1px solid var(--color-line);
+}
+
+.station-detail-header h1 {
+	margin-bottom: var(--space-1);
+	text-wrap: balance;
+}
+
+.station-workflow-overview {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--space-3);
+	list-style: none;
+	padding: 0;
+	margin: 0 0 var(--space-6);
+	counter-reset: workflow;
+}
+
+ol.station-workflow-overview li {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	padding: var(--space-3);
+	background-color: var(--color-surface-subtle);
+	border: 1px solid var(--color-line);
+	border-radius: var(--radius-sm);
+	font-weight: var(--font-weight-medium);
+}
+
+.station-workflow-overview li::before {
+	counter-increment: workflow;
+	content: counter(workflow);
+	display: inline-grid;
+	place-items: center;
+	inline-size: 20px;
+	block-size: 20px;
+	border: 1px solid var(--color-accent);
+	border-radius: 50%;
+	color: var(--color-accent);
+	font-size: var(--font-size-meta);
+	font-variant-numeric: tabular-nums;
+	flex: 0 0 auto;
+}
+
+.station-workflow-step {
+	padding: var(--space-6) 0;
+	border-top: 1px solid var(--color-line);
+}
+
+.station-step-heading {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	margin-bottom: var(--space-4);
+}
+
+.station-step-heading h2 {
+	margin-bottom: var(--space-1);
+}
+
+.station-step-heading p {
+	max-width: 66ch;
+	margin: 0;
+	color: var(--color-ink-muted);
+}
+
+.station-step-number {
+	display: inline-grid;
+	place-items: center;
+	inline-size: 28px;
+	block-size: 28px;
+	border-radius: 50%;
+	background-color: var(--color-accent-subtle);
+	color: var(--color-accent);
+	font-weight: var(--font-weight-semibold);
+	font-variant-numeric: tabular-nums;
+	flex: 0 0 auto;
+}
+
+.station-form {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-3);
+	max-width: var(--width-form);
+	margin-bottom: var(--space-4);
+}
+
+.station-form .form-field {
+	margin: 0;
+}
+
+.station-feedback,
+.station-gate-notice,
+.station-expiry-notice,
+.station-empty-ledger,
+.station-attempt-detail,
+.station-attempt-state {
+	padding: var(--space-3) var(--space-4);
+	margin: var(--space-3) 0;
+	border: 1px solid var(--color-line);
+	border-radius: var(--radius-sm);
+	background-color: var(--color-surface-subtle);
+	color: var(--color-ink-muted);
+}
+
+.station-feedback--success {
+	border-color: #b9d8cf;
+	background-color: var(--color-negative-bg);
+	color: var(--color-negative);
+}
+
+.station-gate-notice,
+.station-expiry-notice {
+	border-color: #eed9b3;
+	background-color: var(--color-warning-bg);
+	color: var(--color-warning);
+}
+
+.station-expiry-notice {
+	margin-bottom: var(--space-4);
+}
+
+.station-empty-ledger {
+	border-style: dashed;
+}
+
+.station-ledger {
+	margin-top: var(--space-4);
+}
+
+.station-ledger td:last-child,
+.station-ledger th:last-child {
+	text-align: right;
+}
+
+table.station-ledger td {
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+	.station-detail-header {
+		flex-direction: column;
+	}
+
+	.station-workflow-overview {
+		grid-template-columns: 1fr;
+	}
+
+	.station-polling-note {
+		width: 100%;
+	}
+}
+
+/* ==========================================================================
    D2 — Responsive Adaptations
    ========================================================================== */
 
