@@ -1,0 +1,19 @@
+services:
+  chunk6-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${CHUNK6_POSTGRES_DB:?Set CHUNK6_POSTGRES_DB}
+      POSTGRES_USER: ${CHUNK6_POSTGRES_USER:?Set CHUNK6_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${CHUNK6_POSTGRES_PASSWORD:?Set CHUNK6_POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - chunk6-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  chunk6-postgres-data:

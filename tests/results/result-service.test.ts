@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { HumanPrincipal } from "../../src/modules/auth/principal.js";
+import { OrderWorkflowError } from "../../src/modules/orders/order-service.js";
+import {
+	ResultService,
+	type ResultRepository,
+} from "../../src/modules/results/result-service.js";
+
+function principal(
+	role: "DOCTOR" | "TEST_OPERATOR" | "ADMIN",
+	sources = ["source-1"],
+): HumanPrincipal {
+	return {
+		type: "human",
+		userId: "user-1",
+		externalSubject: "subject-1",
+		roles: new Set([role]),
+		integrationSourceIds: new Set(sources),
+	};
+}
+
+function repository(): ResultRepository {
+	return {
+		findOrderAccess: async () => ({ integrationSourceId: "source-1" }),
+		findRunAccess: async () => ({ integrationSourceId: "source-1" }),
+		getOrderResult: async (orderId) => ({
+			orderId,
+			status: "COMPLETED",
+			latestOutcome: "COMPLETE",
+			currentRunId: null,
+			panelSummary: null,
+			warnings: [],
+			attempts: [],
+			notes: [],
+		}),
+		addNote: async (input) => ({
+			id: "note-1",
+			authorId: input.actorUserId,
+			text: input.text,
+			createdAt: new Date(0),
+		}),
+		listAudit: async () => [],
+		voidRun: async () => undefined,
+	};
+}
+
+describe("result authorization", () => {
+	it("allows doctors to read/note/void and administrators to audit", async () => {
+		const service = new ResultService(repository());
+		await service.get(principal("DOCTOR"), "order-1");
+		await service.addNote(principal("DOCTOR"), "order-1", "Reviewed");
+		await service.voidRun(principal("DOCTOR"), "run-1", "Misassociation");
+		await service.audit(principal("ADMIN"), "order-1");
+	});
+
+	it("blocks operators, wrong roles, and cross-source access", async () => {
+		const service = new ResultService(repository());
+		for (const action of [
+			() => service.get(principal("TEST_OPERATOR"), "order-1"),
+			() => service.addNote(principal("TEST_OPERATOR"), "order-1", "Denied"),
+			() => service.voidRun(principal("TEST_OPERATOR"), "run-1", "Denied"),
+			() => service.audit(principal("DOCTOR"), "order-1"),
+			() => service.get(principal("DOCTOR", ["source-2"]), "order-1"),
+			() => service.audit(principal("ADMIN", ["source-2"]), "order-1"),
+		]) {
+			await assert.rejects(
+				action,
+				(error: unknown) => error instanceof OrderWorkflowError,
+			);
+		}
+	});
+});

@@ -1,0 +1,23 @@
+services:
+  mock-hospital-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: mock_hospital
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${MOCK_HOSPITAL_ADMIN_PASSWORD:?Set MOCK_HOSPITAL_ADMIN_PASSWORD}
+      MOCK_HOSPITAL_RUNTIME_PASSWORD: ${MOCK_HOSPITAL_RUNTIME_PASSWORD:?Set MOCK_HOSPITAL_RUNTIME_PASSWORD}
+    ports:
+      - "127.0.0.1:55433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mock_hospital"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - mock-hospital-data:/var/lib/postgresql/data
+      - ./docker-init/00-create-runtime-user.sh:/docker-entrypoint-initdb.d/00-create-runtime-user.sh:ro
+      - ./migrations/20261013150000_initial_mock_hospital.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ./seeds/synthetic_patients.sql:/docker-entrypoint-initdb.d/20-synthetic-patients.sql:ro
+
+volumes:
+  mock-hospital-data:
