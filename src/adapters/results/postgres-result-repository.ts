@@ -12,18 +12,27 @@ export class PostgresResultRepository implements ResultRepository {
 	constructor(private readonly pool: Pool) {}
 
 	async findOrderAccess(orderId: string) {
-		const result = await this.pool.query<{ integration_source_id: string }>(
-			"select integration_source_id from respiratory.test_order where id = $1",
+		const result = await this.pool.query<{
+			integration_source_id: string;
+			ordered_by_user_id: string | null;
+		}>(
+			"select integration_source_id, ordered_by_user_id from respiratory.test_order where id = $1",
 			[orderId],
 		);
 		return result.rows[0]
-			? { integrationSourceId: result.rows[0].integration_source_id }
+			? {
+					integrationSourceId: result.rows[0].integration_source_id,
+					orderedByUserId: result.rows[0].ordered_by_user_id,
+				}
 			: null;
 	}
 
 	async findRunAccess(runId: string) {
-		const result = await this.pool.query<{ integration_source_id: string }>(
-			`select test_order.integration_source_id
+		const result = await this.pool.query<{
+			integration_source_id: string;
+			ordered_by_user_id: string | null;
+		}>(
+			`select test_order.integration_source_id, test_order.ordered_by_user_id
 			 from respiratory.result_processing_run run
 			 join respiratory.test_attempt attempt on attempt.id = run.attempt_id
 			 join respiratory.test_order test_order on test_order.id = attempt.test_order_id
@@ -31,7 +40,10 @@ export class PostgresResultRepository implements ResultRepository {
 			[runId],
 		);
 		return result.rows[0]
-			? { integrationSourceId: result.rows[0].integration_source_id }
+			? {
+					integrationSourceId: result.rows[0].integration_source_id,
+					orderedByUserId: result.rows[0].ordered_by_user_id,
+				}
 			: null;
 	}
 

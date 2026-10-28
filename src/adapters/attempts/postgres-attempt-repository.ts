@@ -123,19 +123,28 @@ export class PostgresAttemptRepository implements AttemptRepository {
 		const result = await this.pool.query<{
 			id: string;
 			integration_source_id: string;
+			ordered_by_user_id: string | null;
 		}>(
-			`select id, integration_source_id from respiratory.test_order where id = $1`,
+			`select id, integration_source_id, ordered_by_user_id
+			 from respiratory.test_order where id = $1`,
 			[orderId],
 		);
 		const row = result.rows[0];
 		return row
-			? { orderId: row.id, integrationSourceId: row.integration_source_id }
+			? {
+					orderId: row.id,
+					integrationSourceId: row.integration_source_id,
+					orderedByUserId: row.ordered_by_user_id,
+				}
 			: null;
 	}
 
 	async findAttempt(attemptId: string) {
 		const result = await this.pool.query<
-			AttemptRow & { integration_source_id: string }
+			AttemptRow & {
+				integration_source_id: string;
+				ordered_by_user_id: string | null;
+			}
 		>(
 			`select
 			   test_attempt.id,
@@ -152,6 +161,7 @@ export class PostgresAttemptRepository implements AttemptRepository {
 			   test_attempt.deadline_at,
 			   test_attempt.completed_at,
 			   test_order.integration_source_id
+			   , test_order.ordered_by_user_id
 			 from respiratory.test_attempt
 			 join respiratory.test_order on test_order.id = test_attempt.test_order_id
 			 where test_attempt.id = $1`,
@@ -159,7 +169,11 @@ export class PostgresAttemptRepository implements AttemptRepository {
 		);
 		const row = result.rows[0];
 		return row
-			? { ...mapAttempt(row), integrationSourceId: row.integration_source_id }
+			? {
+					...mapAttempt(row),
+					integrationSourceId: row.integration_source_id,
+					orderedByUserId: row.ordered_by_user_id,
+				}
 			: null;
 	}
 

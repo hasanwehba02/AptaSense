@@ -1,4 +1,7 @@
-import { canHuman } from "../auth/authorization.js";
+import {
+	canAccessOrder,
+	hidesUnauthorizedOrder,
+} from "../auth/authorization.js";
 import type { HumanPrincipal } from "../auth/principal.js";
 import { OrderWorkflowError } from "../orders/order-service.js";
 
@@ -60,10 +63,14 @@ export interface AuditRecord {
 }
 
 export interface ResultRepository {
-	findOrderAccess(
-		orderId: string,
-	): Promise<{ integrationSourceId: string } | null>;
-	findRunAccess(runId: string): Promise<{ integrationSourceId: string } | null>;
+	findOrderAccess(orderId: string): Promise<{
+		integrationSourceId: string;
+		orderedByUserId: string | null;
+	} | null>;
+	findRunAccess(runId: string): Promise<{
+		integrationSourceId: string;
+		orderedByUserId: string | null;
+	} | null>;
 	getOrderResult(orderId: string): Promise<OrderResult>;
 	addNote(input: {
 		orderId: string;
@@ -119,8 +126,14 @@ export class ResultService {
 				"RUN_NOT_FOUND",
 				"Processing run not found",
 			);
-		if (!canHuman(principal, "APPROVE_REPROCESSING", run.integrationSourceId))
-			throw new OrderWorkflowError(403, "FORBIDDEN", "Access denied");
+		if (!canAccessOrder(principal, "APPROVE_REPROCESSING", run))
+			throw new OrderWorkflowError(
+				hidesUnauthorizedOrder(principal, run) ? 404 : 403,
+				hidesUnauthorizedOrder(principal, run) ? "RUN_NOT_FOUND" : "FORBIDDEN",
+				hidesUnauthorizedOrder(principal, run)
+					? "Processing run not found"
+					: "Access denied",
+			);
 		await this.repository.voidRun({
 			runId,
 			actorUserId: principal.userId,
@@ -134,7 +147,7 @@ export class ResultService {
 		permission: "READ_ORDER_RESULT" | "READ_AUDIT",
 	): Promise<void> {
 		const order = await this.repository.findOrderAccess(orderId);
-		if (!order || !canHuman(principal, permission, order.integrationSourceId))
+		if (!order || !canAccessOrder(principal, permission, order))
 			throw new OrderWorkflowError(404, "ORDER_NOT_FOUND", "Order not found");
 	}
 }

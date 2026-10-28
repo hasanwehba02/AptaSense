@@ -100,10 +100,7 @@ describe("authenticated workspace API", () => {
 	});
 
 	it("allows configured browser preflight but rejects an unconfigured origin", async () => {
-		for (const origin of [
-			"http://127.0.0.1:5173",
-			"http://localhost:5173",
-		]) {
+		for (const origin of ["http://127.0.0.1:5173", "http://localhost:5173"]) {
 			const allowed = await app.inject({
 				method: "OPTIONS",
 				url: "/v1/me",

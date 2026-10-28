@@ -19,6 +19,7 @@ interface OrderRow {
 	id: string;
 	integration_source_id: string;
 	integration_source_code: string;
+	ordered_by_user_id: string | null;
 	external_patient_id: string;
 	external_order_id: string | null;
 	panel_type: "RESPIRATORY_8";
@@ -110,6 +111,7 @@ async function queryOrder(
 		   test_order.id,
 		   test_order.integration_source_id,
 		   integration_source.source_code as integration_source_code,
+		   test_order.ordered_by_user_id,
 		   patient_reference.external_patient_id,
 		   test_order.external_order_id,
 		   test_order.panel_type,
@@ -139,6 +141,7 @@ async function queryOrder(
 		id: row.id,
 		integrationSourceId: row.integration_source_id,
 		integrationSourceCode: row.integration_source_code,
+		orderedByUserId: row.ordered_by_user_id,
 		externalPatientId: row.external_patient_id,
 		externalOrderId: row.external_order_id,
 		panelType: row.panel_type,
@@ -233,6 +236,7 @@ export class PostgresOrderRepository implements OrderRepository {
 
 	async findSubmission(
 		integrationSourceId: string,
+		orderedByUserId: string,
 		idempotencyKey: string,
 	): Promise<{ requestHash: string; order: OrderRecord } | null> {
 		const result = await this.pool.query<{
@@ -241,8 +245,8 @@ export class PostgresOrderRepository implements OrderRepository {
 		}>(
 			`select request_hash, test_order_id
 			 from respiratory.order_submission
-			 where integration_source_id = $1 and idempotency_key = $2`,
-			[integrationSourceId, idempotencyKey],
+			 where integration_source_id = $1 and ordered_by_user_id = $2 and idempotency_key = $3`,
+			[integrationSourceId, orderedByUserId, idempotencyKey],
 		);
 		const row = result.rows[0];
 		if (!row) return null;
@@ -259,7 +263,7 @@ export class PostgresOrderRepository implements OrderRepository {
 			await client.query("begin");
 			await client.query(
 				"select pg_advisory_xact_lock(hashtextextended($1, 0))",
-				[`${input.source.id}:${input.idempotencyKey}`],
+				[`${input.source.id}:${input.orderedByUserId}:${input.idempotencyKey}`],
 			);
 			const previous = await client.query<{
 				request_hash: string;
@@ -267,8 +271,8 @@ export class PostgresOrderRepository implements OrderRepository {
 			}>(
 				`select request_hash, test_order_id
 				 from respiratory.order_submission
-				 where integration_source_id = $1 and idempotency_key = $2`,
-				[input.source.id, input.idempotencyKey],
+				 where integration_source_id = $1 and ordered_by_user_id = $2 and idempotency_key = $3`,
+				[input.source.id, input.orderedByUserId, input.idempotencyKey],
 			);
 			const existing = previous.rows[0];
 			if (existing) {
@@ -333,9 +337,15 @@ export class PostgresOrderRepository implements OrderRepository {
 			if (!orderId) throw new Error("Order insert returned no row");
 			await client.query(
 				`insert into respiratory.order_submission
-				   (integration_source_id, idempotency_key, request_hash, test_order_id)
-				 values ($1, $2, $3, $4)`,
-				[input.source.id, input.idempotencyKey, input.requestHash, orderId],
+				   (integration_source_id, ordered_by_user_id, idempotency_key, request_hash, test_order_id)
+				 values ($1, $2, $3, $4, $5)`,
+				[
+					input.source.id,
+					input.orderedByUserId,
+					input.idempotencyKey,
+					input.requestHash,
+					orderId,
+				],
 			);
 			await insertAudit(client, {
 				actorUserId: input.orderedByUserId,
@@ -396,15 +406,17 @@ export class PostgresOrderRepository implements OrderRepository {
 			 join respiratory.patient_reference
 			   on patient_reference.id = test_order.patient_reference_id
 			 where test_order.integration_source_id = any($1::uuid[])
-			   and ($2::text is null or integration_source.source_code = $2)
-			   and ($3::text is null or test_order.status = $3)
-			   and ($4::timestamptz is null or test_order.ordered_at >= $4)
-			   and ($5::timestamptz is null or test_order.ordered_at < $5)
-			   and ($6::timestamptz is null or (test_order.ordered_at, test_order.id) < ($6, $7::uuid))
+				   and ($2::uuid is null or test_order.ordered_by_user_id = $2)
+				   and ($3::text is null or integration_source.source_code = $3)
+				   and ($4::text is null or test_order.status = $4)
+				   and ($5::timestamptz is null or test_order.ordered_at >= $5)
+				   and ($6::timestamptz is null or test_order.ordered_at < $6)
+				   and ($7::timestamptz is null or (test_order.ordered_at, test_order.id) < ($7, $8::uuid))
 			 order by test_order.ordered_at desc, test_order.id desc
-			 limit $8`,
+				 limit $9`,
 			[
 				input.integrationSourceIds,
+				input.orderedByUserId,
 				input.sourceCode,
 				input.status,
 				input.orderedFrom,

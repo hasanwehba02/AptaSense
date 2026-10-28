@@ -20,10 +20,13 @@ const firstSampleId = randomUUID();
 const replacementSampleId = randomUUID();
 const deviceId = randomUUID();
 
-function actor(role: "DOCTOR" | "TEST_OPERATOR" | "ADMIN"): HumanPrincipal {
+function actor(
+	role: "DOCTOR" | "TEST_OPERATOR" | "ADMIN",
+	userId = `${role.toLowerCase()}-user`,
+): HumanPrincipal {
 	return {
 		type: "human",
-		userId: randomUUID(),
+		userId,
 		externalSubject: `${role.toLowerCase()}-subject`,
 		roles: new Set([role]),
 		integrationSourceIds: new Set([sourceId]),
@@ -44,13 +47,23 @@ class MemoryAttempts implements AttemptRepository {
 
 	async findOrderAccess(candidate: string) {
 		return candidate === orderId
-			? { orderId, integrationSourceId: sourceId }
+			? {
+					orderId,
+					integrationSourceId: sourceId,
+					orderedByUserId: "doctor-user",
+				}
 			: null;
 	}
 
 	async findAttempt(attemptId: string) {
 		const attempt = this.attempts.find((row) => row.id === attemptId);
-		return attempt ? { ...attempt, integrationSourceId: sourceId } : null;
+		return attempt
+			? {
+					...attempt,
+					integrationSourceId: sourceId,
+					orderedByUserId: "doctor-user",
+				}
+			: null;
 	}
 
 	async listAttempts(candidate: string): Promise<AttemptRecord[]> {
@@ -275,5 +288,36 @@ describe("attempt workflow", () => {
 		assert.equal(retry.attemptNumber, 2);
 		assert.equal(repository.retryReason, "New cartridge and sample");
 		assert.equal(repository.attempts[0]?.status, "FAILED");
+	});
+
+	it("hides same-source attempts from another doctor", async () => {
+		const repository = new MemoryAttempts();
+		const attempts = service(repository);
+		const operator = actor("TEST_OPERATOR");
+		const owner = actor("DOCTOR");
+		const peer = actor("DOCTOR", "doctor-peer-user");
+		const first = await attempts.createInitial(
+			operator,
+			orderId,
+			firstSampleId,
+		);
+		await attempts.start(operator, first.id, deviceId);
+		await attempts.fail(
+			operator,
+			first.id,
+			"DEVICE_READ_ERROR",
+			"Synthetic failure",
+		);
+		await assert.rejects(
+			attempts.list(peer, orderId),
+			(error: unknown) =>
+				error instanceof OrderWorkflowError && error.statusCode === 404,
+		);
+		await assert.rejects(
+			attempts.createRetry(peer, orderId, replacementSampleId, "Not mine"),
+			(error: unknown) =>
+				error instanceof OrderWorkflowError && error.statusCode === 404,
+		);
+		assert.equal((await attempts.list(owner, orderId)).length, 1);
 	});
 });

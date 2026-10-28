@@ -10,15 +10,21 @@ export class PostgresProcessingRepository implements ProcessingRepository {
 	constructor(private readonly pool: Pool) {}
 
 	async findAttemptAccess(attemptId: string) {
-		const result = await this.pool.query<{ integration_source_id: string }>(
-			`select test_order.integration_source_id
+		const result = await this.pool.query<{
+			integration_source_id: string;
+			ordered_by_user_id: string | null;
+		}>(
+			`select test_order.integration_source_id, test_order.ordered_by_user_id
 			 from respiratory.test_attempt attempt
 			 join respiratory.test_order test_order on test_order.id = attempt.test_order_id
 			 where attempt.id = $1`,
 			[attemptId],
 		);
 		return result.rows[0]
-			? { integrationSourceId: result.rows[0].integration_source_id }
+			? {
+					integrationSourceId: result.rows[0].integration_source_id,
+					orderedByUserId: result.rows[0].ordered_by_user_id,
+				}
 			: null;
 	}
 

@@ -59,6 +59,30 @@ export function canHuman(
 	);
 }
 
+export function canAccessOrder(
+	principal: HumanPrincipal,
+	permission: HumanPermission,
+	order: { integrationSourceId: string; orderedByUserId: string | null },
+): boolean {
+	if (!canHuman(principal, permission, order.integrationSourceId)) return false;
+	if (principal.roles.has("ADMIN")) return true;
+	if (principal.roles.has("DOCTOR"))
+		return order.orderedByUserId === principal.userId;
+	return true;
+}
+
+export function hidesUnauthorizedOrder(
+	principal: HumanPrincipal,
+	order: { integrationSourceId: string; orderedByUserId: string | null },
+): boolean {
+	return (
+		principal.roles.has("DOCTOR") &&
+		!principal.roles.has("ADMIN") &&
+		(!principal.integrationSourceIds.has(order.integrationSourceId) ||
+			order.orderedByUserId !== principal.userId)
+	);
+}
+
 export function hasHumanPermission(
 	principal: HumanPrincipal,
 	permission: HumanPermission,

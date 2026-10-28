@@ -128,6 +128,7 @@ function addOrder(
 		integrationSourceId: sourceId,
 		integrationSourceCode:
 			sourceId === SOURCE_ID ? SOURCE_CODE : "OTHER_HOSPITAL",
+		orderedByUserId: "doctor-user",
 		externalPatientId: `PRIVATE-${id}`,
 		externalOrderId: `ORDER-${id.slice(-3)}`,
 		panelType: "RESPIRATORY_8",

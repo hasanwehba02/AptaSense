@@ -10,10 +10,11 @@ import {
 function principal(
 	role: "DOCTOR" | "TEST_OPERATOR" | "ADMIN",
 	source = "source-1",
+	userId = "user-1",
 ): HumanPrincipal {
 	return {
 		type: "human",
-		userId: "user-1",
+		userId,
 		externalSubject: "subject-1",
 		roles: new Set([role]),
 		integrationSourceIds: new Set([source]),
@@ -22,7 +23,10 @@ function principal(
 
 function repository(): ProcessingRepository {
 	return {
-		findAttemptAccess: async () => ({ integrationSourceId: "source-1" }),
+		findAttemptAccess: async () => ({
+			integrationSourceId: "source-1",
+			orderedByUserId: "user-1",
+		}),
 		reprocess: async (input) => ({
 			id: "run-2",
 			attemptId: input.attemptId,
@@ -43,16 +47,18 @@ describe("processing authorization", () => {
 		assert.equal(result.useStatus, "APPROVED");
 	});
 
-	it("rejects operators and cross-source doctors", async () => {
+	it("rejects operators and hides other doctors", async () => {
 		const service = new ProcessingService(repository());
-		for (const actor of [
-			principal("TEST_OPERATOR"),
-			principal("DOCTOR", "source-2"),
-		]) {
+		for (const [actor, expectedStatus] of [
+			[principal("TEST_OPERATOR"), 403],
+			[principal("DOCTOR", "source-2"), 404],
+			[principal("DOCTOR", "source-1", "user-2"), 404],
+		] as const) {
 			await assert.rejects(
 				service.reprocess(actor, "attempt-1", "Not authorized"),
 				(error: unknown) =>
-					error instanceof OrderWorkflowError && error.statusCode === 403,
+					error instanceof OrderWorkflowError &&
+					error.statusCode === expectedStatus,
 			);
 		}
 	});

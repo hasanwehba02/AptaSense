@@ -1,4 +1,7 @@
-import { canHuman } from "../auth/authorization.js";
+import {
+	canAccessOrder,
+	hidesUnauthorizedOrder,
+} from "../auth/authorization.js";
 import type { HumanPrincipal } from "../auth/principal.js";
 import { OrderWorkflowError } from "../orders/order-service.js";
 
@@ -11,9 +14,10 @@ export interface ProcessingRunRecord {
 }
 
 export interface ProcessingRepository {
-	findAttemptAccess(
-		attemptId: string,
-	): Promise<{ integrationSourceId: string } | null>;
+	findAttemptAccess(attemptId: string): Promise<{
+		integrationSourceId: string;
+		orderedByUserId: string | null;
+	} | null>;
 	reprocess(input: {
 		attemptId: string;
 		actorUserId: string;
@@ -36,10 +40,16 @@ export class ProcessingService {
 				"ATTEMPT_NOT_FOUND",
 				"Attempt not found",
 			);
-		if (
-			!canHuman(principal, "APPROVE_REPROCESSING", attempt.integrationSourceId)
-		)
-			throw new OrderWorkflowError(403, "FORBIDDEN", "Access denied");
+		if (!canAccessOrder(principal, "APPROVE_REPROCESSING", attempt))
+			throw new OrderWorkflowError(
+				hidesUnauthorizedOrder(principal, attempt) ? 404 : 403,
+				hidesUnauthorizedOrder(principal, attempt)
+					? "ATTEMPT_NOT_FOUND"
+					: "FORBIDDEN",
+				hidesUnauthorizedOrder(principal, attempt)
+					? "Attempt not found"
+					: "Access denied",
+			);
 		return this.repository.reprocess({
 			attemptId,
 			actorUserId: principal.userId,

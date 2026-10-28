@@ -1,4 +1,8 @@
-import { canHuman } from "../auth/authorization.js";
+import {
+	canAccessOrder,
+	canHuman,
+	hidesUnauthorizedOrder,
+} from "../auth/authorization.js";
 import type { DeviceCredentialService } from "../auth/device-credentials.js";
 import type { HumanPrincipal } from "../auth/principal.js";
 import { OrderWorkflowError } from "../orders/order-service.js";
@@ -44,6 +48,7 @@ export interface AttemptRepository {
 	findOrderAccess(orderId: string): Promise<{
 		orderId: string;
 		integrationSourceId: string;
+		orderedByUserId: string | null;
 	} | null>;
 	createAttempt(input: {
 		orderId: string;
@@ -51,9 +56,13 @@ export interface AttemptRepository {
 		actorUserId: string;
 		retryReason: string | null;
 	}): Promise<AttemptRecord>;
-	findAttempt(
-		attemptId: string,
-	): Promise<(AttemptRecord & { integrationSourceId: string }) | null>;
+	findAttempt(attemptId: string): Promise<
+		| (AttemptRecord & {
+				integrationSourceId: string;
+				orderedByUserId: string | null;
+		  })
+		| null
+	>;
 	listAttempts(orderId: string): Promise<AttemptRecord[]>;
 	startAttempt(input: {
 		attemptId: string;
@@ -250,8 +259,16 @@ export class AttemptService {
 		if (!order) {
 			throw new OrderWorkflowError(404, "ORDER_NOT_FOUND", "Order not found");
 		}
-		if (!canHuman(principal, permission, order.integrationSourceId)) {
-			throw new OrderWorkflowError(403, "FORBIDDEN", "Access denied");
+		if (!canAccessOrder(principal, permission, order)) {
+			throw new OrderWorkflowError(
+				hidesUnauthorizedOrder(principal, order) ? 404 : 403,
+				hidesUnauthorizedOrder(principal, order)
+					? "ORDER_NOT_FOUND"
+					: "FORBIDDEN",
+				hidesUnauthorizedOrder(principal, order)
+					? "Order not found"
+					: "Access denied",
+			);
 		}
 	}
 
@@ -268,7 +285,7 @@ export class AttemptService {
 				"Attempt not found",
 			);
 		}
-		if (!canHuman(principal, permission, attempt.integrationSourceId)) {
+		if (!canAccessOrder(principal, permission, attempt)) {
 			throw new OrderWorkflowError(403, "FORBIDDEN", "Access denied");
 		}
 	}

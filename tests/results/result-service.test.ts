@@ -10,10 +10,11 @@ import {
 function principal(
 	role: "DOCTOR" | "TEST_OPERATOR" | "ADMIN",
 	sources = ["source-1"],
+	userId = "user-1",
 ): HumanPrincipal {
 	return {
 		type: "human",
-		userId: "user-1",
+		userId,
 		externalSubject: "subject-1",
 		roles: new Set([role]),
 		integrationSourceIds: new Set(sources),
@@ -22,8 +23,14 @@ function principal(
 
 function repository(): ResultRepository {
 	return {
-		findOrderAccess: async () => ({ integrationSourceId: "source-1" }),
-		findRunAccess: async () => ({ integrationSourceId: "source-1" }),
+		findOrderAccess: async () => ({
+			integrationSourceId: "source-1",
+			orderedByUserId: "user-1",
+		}),
+		findRunAccess: async () => ({
+			integrationSourceId: "source-1",
+			orderedByUserId: "user-1",
+		}),
 		getOrderResult: async (orderId) => ({
 			orderId,
 			status: "COMPLETED",
@@ -67,6 +74,22 @@ describe("result authorization", () => {
 			await assert.rejects(
 				action,
 				(error: unknown) => error instanceof OrderWorkflowError,
+			);
+		}
+	});
+
+	it("hides same-source results and writes from another doctor", async () => {
+		const service = new ResultService(repository());
+		const peer = principal("DOCTOR", ["source-1"], "user-2");
+		for (const action of [
+			() => service.get(peer, "order-1"),
+			() => service.addNote(peer, "order-1", "Not mine"),
+			() => service.voidRun(peer, "run-1", "Not mine"),
+		]) {
+			await assert.rejects(
+				action,
+				(error: unknown) =>
+					error instanceof OrderWorkflowError && error.statusCode === 404,
 			);
 		}
 	});

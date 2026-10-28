@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
-import { canHuman, hasHumanPermission } from "../auth/authorization.js";
+import {
+	canAccessOrder,
+	canHuman,
+	hasHumanPermission,
+	hidesUnauthorizedOrder,
+} from "../auth/authorization.js";
 import type { HumanPrincipal } from "../auth/principal.js";
 import type { HospitalPatientDirectories } from "../integrations/hospital-patient-directory.js";
 import {
@@ -53,6 +58,7 @@ export interface OrderRecord {
 	id: string;
 	integrationSourceId: string;
 	integrationSourceCode: string;
+	orderedByUserId: string | null;
 	externalPatientId: string;
 	externalOrderId: string | null;
 	panelType: "RESPIRATORY_8";
@@ -82,6 +88,7 @@ export interface OrderWorklistSummary {
 
 export interface OrderWorklistQuery {
 	integrationSourceIds: readonly string[];
+	orderedByUserId: string | null;
 	sourceCode: string | null;
 	status: OrderStatus | null;
 	orderedFrom: Date | null;
@@ -104,6 +111,7 @@ export interface OrderRepository {
 	findSourceByCode(sourceCode: string): Promise<IntegrationSourceRecord | null>;
 	findSubmission(
 		integrationSourceId: string,
+		orderedByUserId: string,
 		idempotencyKey: string,
 	): Promise<{ requestHash: string; order: OrderRecord } | null>;
 	createOrder(
@@ -247,6 +255,7 @@ export class OrderService {
 		const hash = requestHash(input);
 		const previous = await this.orders.findSubmission(
 			source.id,
+			input.principal.userId,
 			input.idempotencyKey,
 		);
 		if (previous) {
@@ -332,7 +341,7 @@ export class OrderService {
 			});
 			throw new OrderWorkflowError(404, "ORDER_NOT_FOUND", "Order not found");
 		}
-		if (!canHuman(principal, "READ_ORDER_RESULT", order.integrationSourceId)) {
+		if (!canAccessOrder(principal, "READ_ORDER_RESULT", order)) {
 			await this.orders.recordEvent({
 				actorUserId: principal.userId,
 				action: "AUTHORIZATION_DENIED",
@@ -388,6 +397,7 @@ export class OrderService {
 		}
 		const rows = await this.orders.listOrders({
 			integrationSourceIds: [...principal.integrationSourceIds],
+			orderedByUserId: principal.roles.has("ADMIN") ? null : principal.userId,
 			sourceCode: filters.sourceCode,
 			status: filters.status,
 			orderedFrom: input.orderedFrom ?? null,
@@ -538,14 +548,22 @@ export class OrderService {
 		if (!order) {
 			throw new OrderWorkflowError(404, "ORDER_NOT_FOUND", "Order not found");
 		}
-		if (!canHuman(principal, permission, order.integrationSourceId)) {
+		if (!canAccessOrder(principal, permission, order)) {
 			await this.orders.recordEvent({
 				actorUserId: principal.userId,
 				action: "AUTHORIZATION_DENIED",
 				testOrderId: order.id,
 				details: { permission },
 			});
-			throw new OrderWorkflowError(403, "FORBIDDEN", "Access denied");
+			throw new OrderWorkflowError(
+				hidesUnauthorizedOrder(principal, order) ? 404 : 403,
+				hidesUnauthorizedOrder(principal, order)
+					? "ORDER_NOT_FOUND"
+					: "FORBIDDEN",
+				hidesUnauthorizedOrder(principal, order)
+					? "Order not found"
+					: "Access denied",
+			);
 		}
 		return order;
 	}

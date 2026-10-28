@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import type {
 	PatientIdentityVerificationResult,
 	PatientVerificationResult,
@@ -231,55 +231,67 @@ describe("order workflow", () => {
 	});
 
 	it("persists identity-verification outcomes and expiry correctly", async () => {
-		const cases: Array<{
-			result: PatientIdentityVerificationResult;
-			expectedOutcome: "VERIFIED" | "MISMATCH" | "UNAVAILABLE";
-			hasExpiry: boolean;
-		}> = [
-			{
-				result: { status: "verified" },
-				expectedOutcome: "VERIFIED",
-				hasExpiry: true,
-			},
-			{
-				result: { status: "mismatch" },
-				expectedOutcome: "MISMATCH",
-				hasExpiry: false,
-			},
-			{
-				result: { status: "unavailable", reason: "timeout" },
-				expectedOutcome: "UNAVAILABLE",
-				hasExpiry: false,
-			},
-		];
+		const fixedNow = new Date("2026-10-17T12:00:00.000Z");
+		mock.timers.enable({ apis: ["Date"], now: fixedNow });
 
-		for (const testCase of cases) {
-			const repository = new MemoryOrderRepository();
-			const orders = service(repository, undefined, testCase.result);
-			const created = await orders.create(orderInput);
+		try {
+			const cases: Array<{
+				result: PatientIdentityVerificationResult;
+				expectedOutcome: "VERIFIED" | "MISMATCH" | "UNAVAILABLE";
+				hasExpiry: boolean;
+			}> = [
+				{
+					result: { status: "verified" },
+					expectedOutcome: "VERIFIED",
+					hasExpiry: true,
+				},
+				{
+					result: { status: "mismatch" },
+					expectedOutcome: "MISMATCH",
+					hasExpiry: false,
+				},
+				{
+					result: { status: "unavailable", reason: "timeout" },
+					expectedOutcome: "UNAVAILABLE",
+					hasExpiry: false,
+				},
+			];
 
-			await orders.verifyPatientIdentity({
-				principal: human("TEST_OPERATOR"),
-				orderId: created.order.id,
-				patientIdentifier: "SYNTH-0001",
-				dateOfBirth: "1990-01-01",
-				validityMinutes: 15,
-			});
+			for (const testCase of cases) {
+				const repository = new MemoryOrderRepository();
+				const orders = service(repository, undefined, testCase.result);
+				const created = await orders.create(orderInput);
 
-			assert.equal(repository.identityVerifications.length, 1);
-			const [record] = repository.identityVerifications;
-			assert.ok(record);
-			assert.equal(record.outcome, testCase.expectedOutcome);
+				await orders.verifyPatientIdentity({
+					principal: human("TEST_OPERATOR"),
+					orderId: created.order.id,
+					patientIdentifier: "SYNTH-0001",
+					dateOfBirth: "1990-01-01",
+					validityMinutes: 15,
+				});
 
-			if (testCase.hasExpiry) {
-				assert.notEqual(record.expiresAt, null);
-				assert.ok(
-					record.expiresAt !== null &&
-						record.expiresAt.getTime() > record.verifiedAt.getTime(),
-				);
-			} else {
-				assert.equal(record.expiresAt, null);
+				assert.equal(repository.identityVerifications.length, 1);
+				const [record] = repository.identityVerifications;
+				assert.ok(record);
+				assert.equal(record.outcome, testCase.expectedOutcome);
+				assert.deepEqual(record.verifiedAt, fixedNow);
+
+				if (testCase.hasExpiry) {
+					assert.notEqual(record.expiresAt, null);
+					assert.ok(
+						record.expiresAt !== null &&
+							record.expiresAt.getTime() > record.verifiedAt.getTime(),
+					);
+					assert.deepEqual(
+						record.expiresAt,
+						new Date(fixedNow.getTime() + 15 * 60_000),
+					);
+				} else {
+					assert.equal(record.expiresAt, null);
+				}
 			}
+		} finally {
+			mock.timers.reset();
 		}
 	});
 });

@@ -56,10 +56,11 @@ export class MemoryOrderRepository implements OrderRepository {
 
 	async findSubmission(
 		integrationSourceId: string,
+		orderedByUserId: string,
 		idempotencyKey: string,
 	): Promise<{ requestHash: string; order: OrderRecord } | null> {
 		const previous = this.submissions.get(
-			`${integrationSourceId}:${idempotencyKey}`,
+			`${integrationSourceId}:${orderedByUserId}:${idempotencyKey}`,
 		);
 		if (!previous) return null;
 		const order = this.orders.get(previous.orderId);
@@ -71,7 +72,7 @@ export class MemoryOrderRepository implements OrderRepository {
 		input: CreateOrderPersistenceInput,
 	): Promise<{ order: OrderRecord; replayed: boolean }> {
 		await Promise.resolve();
-		const key = `${input.source.id}:${input.idempotencyKey}`;
+		const key = `${input.source.id}:${input.orderedByUserId}:${input.idempotencyKey}`;
 		const existing = this.submissions.get(key);
 		if (existing) {
 			if (existing.requestHash !== input.requestHash) {
@@ -90,6 +91,7 @@ export class MemoryOrderRepository implements OrderRepository {
 			id: randomUUID(),
 			integrationSourceId: input.source.id,
 			integrationSourceCode: input.source.code,
+			orderedByUserId: input.orderedByUserId,
 			externalPatientId: input.externalPatientId,
 			externalOrderId: input.externalOrderId,
 			panelType: "RESPIRATORY_8",
@@ -118,6 +120,8 @@ export class MemoryOrderRepository implements OrderRepository {
 			.filter(
 				(order) =>
 					input.integrationSourceIds.includes(order.integrationSourceId) &&
+					(input.orderedByUserId === null ||
+						order.orderedByUserId === input.orderedByUserId) &&
 					(input.sourceCode === null ||
 						order.integrationSourceCode === input.sourceCode) &&
 					(input.status === null || order.status === input.status) &&

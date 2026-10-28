@@ -25,12 +25,17 @@ function addOrder(
 		status?: OrderStatus;
 		sourceId?: string;
 		sourceCode?: string;
+		orderedByUserId?: string | null;
 	},
 ): OrderRecord {
 	const order: OrderRecord = {
 		id: input.id,
 		integrationSourceId: input.sourceId ?? SOURCE_ID,
 		integrationSourceCode: input.sourceCode ?? SOURCE_CODE,
+		orderedByUserId:
+			input.orderedByUserId === undefined
+				? "doctor-user"
+				: input.orderedByUserId,
 		externalPatientId: `SYNTH-${input.id.slice(0, 8)}`,
 		externalOrderId: null,
 		panelType: "RESPIRATORY_8",
@@ -56,6 +61,11 @@ describe("order and sample API", () => {
 		const authentication: HumanAuthentication = {
 			async authenticate(token) {
 				if (token === "doctor") return human("DOCTOR");
+				if (token === "doctor-peer")
+					return {
+						...human("DOCTOR"),
+						userId: "doctor-peer-user",
+					};
 				if (token === "doctor-other") return human("DOCTOR", [OTHER_SOURCE_ID]);
 				if (token === "operator") return human("TEST_OPERATOR");
 				if (token === "operator-other")
@@ -151,6 +161,90 @@ describe("order and sample API", () => {
 		assert.equal(response.statusCode, 200);
 		assert.equal(response.headers["cache-control"], "private, no-store");
 		assert.deepEqual(response.json(), { items: [], nextCursor: null });
+	});
+
+	it("isolates same-source doctors, legacy orders, direct IDs, and idempotency replays", async () => {
+		const own = addOrder(repository, {
+			id: "00000000-0000-4000-8000-000000000101",
+			orderedAt: "2026-10-10T00:00:00.000Z",
+		});
+		const peer = addOrder(repository, {
+			id: "00000000-0000-4000-8000-000000000102",
+			orderedAt: "2026-10-11T00:00:00.000Z",
+			orderedByUserId: "doctor-peer-user",
+		});
+		const legacy = addOrder(repository, {
+			id: "00000000-0000-4000-8000-000000000103",
+			orderedAt: "2026-10-12T00:00:00.000Z",
+			orderedByUserId: null,
+		});
+		repository.resultAvailability.set(own.id, "CURRENT");
+		repository.resultAvailability.set(peer.id, "CURRENT");
+
+		const worklist = await app.inject({
+			method: "GET",
+			url: "/v1/orders?status=REQUESTED&limit=1",
+			headers: { authorization: "Bearer doctor" },
+		});
+		assert.equal(worklist.statusCode, 200);
+		assert.deepEqual(
+			worklist.json().items.map((item: { id: string }) => item.id),
+			[own.id],
+		);
+		assert.equal(worklist.json().items[0].resultAvailability, "CURRENT");
+		assert.equal(worklist.json().nextCursor, null);
+
+		for (const url of [
+			`/v1/orders/${peer.id}`,
+			`/v1/orders/${legacy.id}`,
+			`/v1/orders/${peer.id}/attempts`,
+			`/v1/orders/${peer.id}/results`,
+		]) {
+			const denied = await app.inject({
+				method: "GET",
+				url,
+				headers: { authorization: "Bearer doctor" },
+			});
+			assert.equal(denied.statusCode, 404);
+		}
+		const deniedCancel = await app.inject({
+			method: "POST",
+			url: `/v1/orders/${peer.id}/cancel`,
+			headers: { authorization: "Bearer doctor" },
+			payload: { reason: "Not mine" },
+		});
+		assert.equal(deniedCancel.statusCode, 404);
+		const deniedClose = await app.inject({
+			method: "POST",
+			url: `/v1/orders/${peer.id}/close`,
+			headers: { authorization: "Bearer doctor" },
+			payload: { reason: "Not mine" },
+		});
+		assert.equal(deniedClose.statusCode, 404);
+
+		const admin = await app.inject({
+			method: "GET",
+			url: "/v1/orders",
+			headers: { authorization: "Bearer admin" },
+		});
+		assert.equal(admin.statusCode, 200);
+		assert.equal(admin.json().items.length, 3);
+
+		const create = (token: string) =>
+			app.inject({
+				method: "POST",
+				url: "/v1/orders",
+				headers: {
+					authorization: `Bearer ${token}`,
+					"idempotency-key": "same-key-different-doctor",
+				},
+				payload: { sourceCode: SOURCE_CODE, externalPatientId: "SYNTH-0001" },
+			});
+		const first = await create("doctor");
+		const second = await create("doctor-peer");
+		assert.equal(first.statusCode, 201);
+		assert.equal(second.statusCode, 201);
+		assert.notEqual(first.json().id, second.json().id);
 	});
 
 	it("filters statuses and inclusive/exclusive order dates", async () => {
