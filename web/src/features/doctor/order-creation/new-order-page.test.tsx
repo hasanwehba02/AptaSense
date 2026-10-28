@@ -58,6 +58,18 @@ describe("NewOrderPage", () => {
 		expect(fetchImpl).not.toHaveBeenCalled();
 	});
 
+	it("keeps routine priority while entering order identifiers", async () => {
+		renderPage();
+		const user = await fillRequiredFields();
+		await user.type(
+			screen.getByLabelText("External order ID (optional)"),
+			"ref-456",
+		);
+
+		expect(screen.getByRole("radio", { name: /routine/i })).toBeChecked();
+		expect(screen.getByRole("radio", { name: /urgent/i })).not.toBeChecked();
+	});
+
 	it("creates an urgent order with the typed body and an idempotency key", async () => {
 		const onCreated = renderPage();
 		const user = await fillRequiredFields();

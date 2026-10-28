@@ -225,6 +225,7 @@ export function StationOrdersWorklist() {
 										<th scope="col">Next step</th>
 										<th scope="col">Samples</th>
 										<th scope="col">Active attempt</th>
+										<th scope="col">Action</th>
 									</tr>
 								</thead>
 								<tbody>

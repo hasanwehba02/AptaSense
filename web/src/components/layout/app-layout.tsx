@@ -18,6 +18,9 @@ export function AppLayout() {
 
 	return (
 		<div className="app-shell">
+			<a className="skip-link" href="#main-content">
+				Skip to main content
+			</a>
 			<div
 				aria-label="Clinical simulation disclaimer"
 				className="disclaimer-bar"
@@ -111,7 +114,7 @@ export function AppLayout() {
 				</div>
 			</header>
 
-			<main className="app-main">
+			<main className="app-main" id="main-content" tabIndex={-1}>
 				<Outlet />
 			</main>
 		</div>
