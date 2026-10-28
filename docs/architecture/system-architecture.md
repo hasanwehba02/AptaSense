@@ -6,8 +6,8 @@ The system is an API-first TypeScript modular monolith backed by a private Postg
 
 ```mermaid
 flowchart LR
-    Doctor[Future Doctor Dashboard] -->|Bearer JWT| API[Fastify API]
-    Operator[Future Testing Station] -->|Bearer JWT| API
+    Doctor[Doctor Dashboard] -->|Bearer JWT| API[Fastify API]
+    Operator[Testing Station] -->|Bearer JWT| API
     Admin[Administrator] -->|Bearer JWT| API
     Reader[Wokwi JSON bridge or reader] -->|Device key| API
     API -->|patient verification| Mock[Separate synthetic mock hospital]
@@ -170,4 +170,4 @@ Omitted/null/out-of-range readings remain explicit invalid outcomes. Reprocessin
 
 Runtime needs the backend, a platform PostgreSQL database, and the configured hospital adapter; the timeout worker runs in the backend process. Supabase MCP is administration tooling only. Local reliability verification uses disposable PostgreSQL 16 in Docker; production hosting is not defined here.
 
-No frontend, push status channel, outbound hospital result delivery, FHIR interface, or direct Wokwi network integration exists. Doctor and station worklists plus the patient verification API are implemented; the JSON reader bridge is the supported simulator path.
+The React Doctor and Testing Station frontends, including role-aware worklists and patient-verification workflow, are implemented. Push status delivery, outbound hospital result delivery, a FHIR interface, and direct Wokwi network integration are not implemented. The JSON reader bridge is the supported simulator path.

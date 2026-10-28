@@ -114,13 +114,13 @@ Status: Accepted and implemented.
 
 Decision: Reprocessing appends an immutable processing run. Voiding changes run usability and display selection with a reason and audit event; it never edits or reassigns readings and classifications.
 
-## ADR-015: Source-scoped doctor worklist and signed keyset cursors
+## ADR-015: Doctor-owned worklist and signed keyset cursors
 
-Status: Accepted for the synthetic prototype.
+Status: Accepted and implemented for the synthetic prototype.
 
-Decision: Doctors and administrators may list every order in their backend-assigned integration sources, including orders created by another doctor. Queries always apply those source IDs and use deterministic `(ordered_at DESC, id DESC)` keyset pagination. Opaque HMAC-signed cursors bind the authenticated user, roles, source scope, and filters. Worklist responses are private and non-cacheable.
+Decision: Doctors may list and access only orders they created in their backend-assigned integration sources. Administrators retain source-scoped access to every order in their assigned sources. Queries always apply those source IDs and, for doctors, the immutable `ordered_by_user_id`; null or unresolved owners are inaccessible to doctors. Opaque HMAC-signed cursors bind the authenticated user, roles, source scope, and filters. Worklist responses are private and non-cacheable.
 
-Reason: This matches existing source-scoped detail authorization without inventing care-team data. It is deliberately not a production hospital authorization claim. Add an approved organization/care-team relationship before real-patient use rather than trusting source membership or JWT metadata alone.
+Reason: Doctor ownership is the available explicit authorization relationship. Future care-team sharing requires an approved, audited relationship rather than trusting source membership or JWT metadata alone.
 
 ## ADR-016: Privacy-minimal testing-station reads
 

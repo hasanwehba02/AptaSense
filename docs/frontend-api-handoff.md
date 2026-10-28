@@ -52,7 +52,7 @@ Doctors create source-scoped orders, retrieve known orders and attempts/results,
 
 Each summary contains `id`, `integrationSourceCode`, `externalPatientId`, `externalOrderId`, `priority`, `status`, `latestOutcome`, `resultAvailability`, `version`, `orderedAt`, and `updatedAt`. `resultAvailability` is `NONE`, `CURRENT`, or `HISTORICAL_ONLY`; fetch `/results` for clinical-detail history. The summary intentionally omits samples, source UUIDs, notes, target results, and demographics.
 
-For this synthetic prototype, a doctor or administrator sees every order in every integration source assigned to that backend user, including orders created by other doctors. It is not creator-only. Production hospital access must add an approved care-team/organization policy if source-wide membership is too broad; source assignment alone is not claimed sufficient for production.
+For this synthetic prototype, a doctor sees only orders they created in an integration source assigned to that backend user. Administrators retain source-scoped access to every order in their assigned sources. Orders without a resolvable creator are inaccessible to doctors. An unauthorized doctor receives `404` for known-order and related-resource routes. Future care-team sharing requires an approved, audited relationship; source assignment alone is not sufficient.
 
 `GET /results` returns every attempt and immutable processing run, exactly eight targets per finalized run, `currentRunId`, notes, and warnings. A retry preserves old results as history but they are not current. Reprocessing creates a new immutable run and changes approval/display selection. Voiding changes run usability and clears an affected display pointer without rewriting evidence.
 
