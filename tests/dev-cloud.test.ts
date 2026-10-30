@@ -13,7 +13,7 @@ const validEnvironment = {
 		"postgresql://respiratory_backend.project@pooler.example.test:5432/postgres",
 	DATABASE_SSL_MODE: "verify-full",
 	DATABASE_POOL_MAX: "1",
-	SUPABASE_AUTH_ISSUER: "https://project.supabase.co/auth/v1",
+	SUPABASE_AUTH_ISSUER: "https://flpnmawomtpyvzjjmxoq.supabase.co/auth/v1",
 	PAGINATION_CURSOR_SECRET: "test-cursor-secret-at-least-32-bytes-long",
 	NODE_EXTRA_CA_CERTS: "/private/ca.pem",
 };
@@ -46,6 +46,22 @@ describe("dev:cloud launcher", () => {
 				error instanceof CloudLauncherError &&
 				!error.message.includes("secret") &&
 				error.message.includes("NODE_EXTRA_CA_CERTS"),
+		);
+	});
+
+	it("rejects a local Supabase Auth issuer", () => {
+		assert.throws(
+			() =>
+				validateCloudEnvironment(
+					{
+						...validEnvironment,
+						SUPABASE_AUTH_ISSUER: "http://127.0.0.1:54321/auth/v1",
+					},
+					() => true,
+				),
+			(error: unknown) =>
+				error instanceof CloudLauncherError &&
+				error.message.includes("SUPABASE_AUTH_ISSUER"),
 		);
 	});
 

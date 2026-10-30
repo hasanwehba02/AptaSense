@@ -41,7 +41,7 @@ Then start the memory mock hospital, Fastify, and Cloud-mode Vite together:
 corepack pnpm dev:cloud
 ```
 
-The launcher reads shared configuration from ignored `.env`, then loads the protected user-local `~/.config/respiratory-virus-platform/respiratory-backend.env` and adjacent `supabase-prod-ca-2021.crt`; set `RESPIRATORY_CLOUD_ENV_FILE` and `RESPIRATORY_CLOUD_CA_FILE` only to use different protected paths. The Cloud profile overrides local database settings, preventing a Docker fallback. The launcher verifies the CA path, strict TLS/pool-one restricted runtime profile, required local files, and ports `3000`, `3001`, and `5173` before starting. It forces `MOCK_HOSPITAL_MODE=memory`; Ctrl+C terminates all child services. `web/.env` remains the ignored local Docker Auth fallback. Never use a secret/service-role key, database credential, or device credential in Vite.
+The launcher reads shared configuration from ignored `.env`, then loads the protected user-local `~/.config/respiratory-virus-platform/respiratory-backend.env` and adjacent `supabase-prod-ca-2021.crt`; set `RESPIRATORY_CLOUD_ENV_FILE` and `RESPIRATORY_CLOUD_CA_FILE` only to use different protected paths. The Cloud profile must override both database settings and `SUPABASE_AUTH_ISSUER` with the configured Cloud issuer; local Supabase issuers are rejected. The launcher verifies the CA path, strict TLS/pool-one restricted runtime profile, required local files, and ports `3000`, `3001`, and `5173` before starting. It forces `MOCK_HOSPITAL_MODE=memory`; Ctrl+C terminates all child services. `web/.env` remains the ignored local Docker Auth fallback. Never use a secret/service-role key, database credential, or device credential in Vite.
 
 ## Verification
 

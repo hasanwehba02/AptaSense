@@ -129,7 +129,7 @@ Run the complete Docker-free environment with:
 corepack pnpm dev:cloud
 ```
 
-The launcher reads shared non-database settings from ignored `.env`, then overrides database settings with the protected user-local `~/.config/respiratory-virus-platform/respiratory-backend.env` and adjacent `supabase-prod-ca-2021.crt`. Override those paths with `RESPIRATORY_CLOUD_ENV_FILE` and `RESPIRATORY_CLOUD_CA_FILE` when needed. It validates the restricted `respiratory_backend` Cloud profile and ports `3000`, `3001`, and `5173`, then starts Fastify, the memory mock hospital, and Cloud-mode Vite. Use Ctrl+C to stop all three. Docker remains optional for local Supabase exploration and disposable integration tests only.
+The launcher reads shared non-database settings from ignored `.env`, then overrides database settings **and `SUPABASE_AUTH_ISSUER`** with the protected user-local `~/.config/respiratory-virus-platform/respiratory-backend.env` and adjacent `supabase-prod-ca-2021.crt`. The profile must use the configured Cloud Auth issuer; local Supabase issuers are rejected. Override those paths with `RESPIRATORY_CLOUD_ENV_FILE` and `RESPIRATORY_CLOUD_CA_FILE` when needed. It validates the restricted `respiratory_backend` Cloud profile and ports `3000`, `3001`, and `5173`, then starts Fastify, the memory mock hospital, and Cloud-mode Vite. Use Ctrl+C to stop all three. Docker remains optional for local Supabase exploration and disposable integration tests only.
 
 ### Test and build
 

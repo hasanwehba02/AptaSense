@@ -9,6 +9,7 @@ import { parseEnvironment } from "../src/config/environment.js";
 const BACKEND_PORT = 3000;
 const MOCK_HOSPITAL_PORT = 3001;
 const VITE_PORT = 5173;
+const CLOUD_AUTH_ISSUER = "https://flpnmawomtpyvzjjmxoq.supabase.co/auth/v1";
 
 export class CloudLauncherError extends Error {}
 
@@ -72,6 +73,11 @@ export function validateCloudEnvironment(
 	}
 	if (configuration.databasePoolMax !== 1)
 		errors.push("DATABASE_POOL_MAX must be 1");
+	if (configuration.supabaseAuthIssuer !== CLOUD_AUTH_ISSUER) {
+		errors.push(
+			"SUPABASE_AUTH_ISSUER must target the configured Supabase Cloud project",
+		);
+	}
 	if (!databaseUrl.username.startsWith("respiratory_backend.")) {
 		errors.push(
 			"DATABASE_URL must use the restricted respiratory_backend login",
