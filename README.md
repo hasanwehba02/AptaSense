@@ -32,7 +32,7 @@ flowchart LR
 
 - **Backend:** TypeScript, Fastify, PostgreSQL (`pg`), JOSE token verification
 - **Frontend:** React, React Router, TanStack Query, Vite, Supabase JS
-- **Local services:** Supabase CLI/PostgreSQL 17 and a separate Docker-backed mock-hospital database
+- **Local services:** optional Supabase CLI/PostgreSQL 17; the mock hospital defaults to in-memory synthetic fixtures
 - **Quality tools:** Node test runner, Vitest, Biome, TypeScript, OpenAPI export
 
 The API is the authorization boundary. Application tables live in the private `respiratory` schema; browser clients do not connect to them directly.
@@ -53,7 +53,7 @@ The API is the authorization boundary. Application tables live in the private `r
 
 - Node.js 22.12+ and Corepack
 - pnpm 10+
-- Docker Desktop for local Supabase and mock-hospital databases
+- Docker Desktop only for optional local Supabase and mock-hospital database workflows
 - PostgreSQL 16+ only when using an external local test database for integration tests
 
 ### Install and configure
@@ -69,11 +69,16 @@ Replace template placeholders only in ignored local `.env` files. Never commit c
 
 | File | Important settings |
 | --- | --- |
-| `.env` | `DATABASE_URL`, `SUPABASE_AUTH_ISSUER`, `PAGINATION_CURSOR_SECRET`, mock-hospital URL/source, CORS origins |
+| `.env` | `DATABASE_URL`, `DATABASE_SSL_MODE`, `DATABASE_POOL_MAX`, `SUPABASE_AUTH_ISSUER`, `PAGINATION_CURSOR_SECRET`, mock-hospital URL/source, CORS origins |
 | `web/.env` | `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, publishable Supabase key, optional local simulator device ID |
-| `mock-hospital/.env` | Isolated mock-hospital database URL, local passwords, host, and port |
+| `web/.env.cloud.local` | Ignored Cloud Auth URL and publishable key; loaded only by Vite `--mode cloud` |
+| `mock-hospital/.env` | Memory/PostgreSQL mode, optional isolated database URL, host, and port |
 
 `PAGINATION_CURSOR_SECRET` must be at least 32 bytes. Use only loopback URLs and disposable local credentials during development.
+
+`DATABASE_SSL_MODE` accepts `disable`, `require`, or `verify-full`. Non-loopback database hosts require `verify-full`; `disable` and `require` are rejected for them. Loopback Docker profiles keep the non-TLS default. TLS modes verify the certificate chain and database hostname using the URL host as the SNI server name. `DATABASE_URL` must not contain SSL query parameters such as `sslmode`; application configuration is authoritative. `DATABASE_POOL_MAX` accepts 1–5 and defaults to 5.
+
+For Supabase Cloud, copy the session-pooler connection string from the Cloud dashboard and use a dedicated backend login that inherits only `respiratory_runtime`; never use `postgres`, a service-role key, or a frontend key at runtime. Set `DATABASE_SSL_MODE=verify-full` and `DATABASE_POOL_MAX=1` for the session pooler, keep the URL in ignored `.env` storage, URL-encode password characters, and do not append SSL parameters. The Supabase CA must be trusted by the runtime. Supabase Auth verification continues through the configured issuer's JWKS.
 
 ### Local database and Auth setup
 
@@ -105,13 +110,28 @@ Use `TEST_OPERATOR` or `ADMIN` for the other roles. The command maps an existing
 In separate terminals:
 
 ```bash
-corepack pnpm mock-db:start
 corepack pnpm mock-hospital:dev
 corepack pnpm dev
 corepack pnpm --dir web dev
 ```
 
+The mock hospital starts in `memory` mode by default and needs neither Docker nor PostgreSQL. For optional PostgreSQL-backed mock-hospital testing, set `MOCK_HOSPITAL_MODE=postgres` and run `corepack pnpm mock-db:start` first.
+
 The API defaults to `http://127.0.0.1:3000`; its health and readiness endpoints are `/health` and `/ready`. The web client defaults to Vite's local development server.
+
+### Docker-free Supabase Cloud development
+
+Keep the Cloud backend connection and CA PEM outside Git. Set `DATABASE_URL` to the dedicated session-pooler login, `DATABASE_SSL_MODE=verify-full`, `DATABASE_POOL_MAX=1`, `SUPABASE_AUTH_ISSUER=https://<project-ref>.supabase.co/auth/v1`, and export `NODE_EXTRA_CA_CERTS` to the Dashboard-downloaded CA PEM. Create ignored `web/.env.cloud.local` with the Cloud URL and its **publishable** key only; never place a database URL, device key, secret key, or service-role key in Vite configuration.
+
+In separate terminals:
+
+```bash
+corepack pnpm mock-hospital:dev
+corepack pnpm dev
+corepack pnpm --dir web exec vite --mode cloud
+```
+
+This runs the memory mock hospital, local Fastify, and Cloud-Auth frontend without Docker. Docker remains optional for local Supabase exploration and disposable integration tests only.
 
 ### Test and build
 

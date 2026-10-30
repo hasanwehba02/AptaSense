@@ -1,24 +1,61 @@
-# Current project status
+# Supabase Cloud migration handoff
 
-## Status
+## Current status
 
-Frontend redesign chunks D1–D4 and the PostgreSQL integration repair are complete locally. No follow-up implementation task is active.
+- Released baseline: `v0.1.0-prototype`.
+- Target Cloud project: `respiratory-virus-platform` (`flpnmawomtpyvzjjmxoq`), `eu-west-1`.
+- Normal target architecture: Cloud PostgreSQL/Auth; local Node Fastify and Vite; memory-mode mock hospital; Docker only for disposable integration tests. Do not rewrite Fastify as an Edge Function.
 
-## Verified
+## Completed and verified
 
-- PostgreSQL integration suite: 37 passed, 0 failed on local Supabase PostgreSQL.
-- Frontend: typecheck, lint, 45 tests, production build, and diff check pass.
-- Sign-in, Doctor, and Testing Station flows were reviewed at desktop and tablet widths; keyboard focus is visible.
+- Prototype backend, frontend D1–D4, local database suite, and release are complete.
+- Mock hospital: `MOCK_HOSPITAL_MODE=memory`, deterministic fixtures, Docker-free startup, PostgreSQL fallback; focused result 21 pass, 1 PostgreSQL-only skip.
+- Cloud configuration: bounded pool (1–5); non-loopback requires `verify-full`; TLS verifies certificate and database-host SNI; SSL URL parameters are rejected; local Docker remains non-TLS. Focused TLS review approved (17 pass).
+- Cloud schema migration: **COMPLETE (2026-10-30).** All 11 migrations through `20261028230000` are recorded. The seven reviewed migrations applied in order with no seeds or roles.
+- **2026-10-30 CA preflight: PASS.** The official Dashboard-downloaded Supabase Root 2021 CA is stored outside the repository with user-only permissions. Node with `NODE_EXTRA_CA_CERTS` reached the session pooler with strict certificate and hostname/SNI verification; an intentionally invalid password was rejected after TLS validation.
+- **2026-10-30 postflight: PASS.** Retention/ownership columns, patient-identity table, four expected constraints, nine expected indexes, and three distinct expected triggers verified. `respiratory_runtime` has only the intended patient-identity and reader-retention grants; browser roles have no `respiratory` schema usage or patient-identity read access. Runtime remains `NOLOGIN`, `NOINHERIT`, non-superuser, with no create/bypass privileges. Expected processing data is `1:8`; patient identity, orders, submissions, and patient references remain empty.
+- Native `pg_dump` and `psql` are installed. Supabase documents that CLI logical dumps use Docker, so the approved backup path is native `pg_dump` with `verify-full`, the Dashboard-provided CA PEM, archive validation (`pg_restore --list`), checksum, and a later separately approved restore rehearsal.
+- **2026-10-30 connectivity preflight: PASS.** A protected user-local `PGPASSFILE` authenticated read-only `psql` through the session pooler with `PGSSLMODE=verify-full` and the verified CA. PostgreSQL 17.11 reported the expected project-scoped `postgres` user and SSL `on`.
+- **2026-10-30 native backup preflight: PASS.** PostgreSQL 17.11 `pg_dump` created `/Users/hxn/.local/share/respiratory-virus-platform/backups/respiratory-pre-migration-20261030T020613+0300.dump` (90,909 bytes, mode `0600`). PostgreSQL 17 `pg_restore --list` read 207 entries; SHA-256 `d82ce60b829b51e840af6519b8affc21a55a833eb7921fd75eaa0584fb0b879d` verified. Sidecar migration-history (four rows) and role/grant reports are stored beside it with user-only permissions. The earlier verified zero-byte placeholder was removed.
+- Backup scope is `respiratory` schema objects, ACLs, and data. It excludes Supabase-managed schemas, cluster roles/passwords, Dashboard configuration, Auth users, Storage objects, and a restore rehearsal. Do not restore into this project.
+- Final migration postflight records all 11 migrations; the approved CLI push applied exactly the seven pending files and no seeds/roles.
+- **2026-10-30 backend runtime login: PASS.** `respiratory_backend` was created with the approved non-privileged attributes and connection limit `1`. Its sole membership is `respiratory_runtime` with `INHERIT TRUE`, `SET FALSE`, and `ADMIN FALSE`; it has no direct table grants. Protected user-local mode-`0600` backend credentials were generated outside Git for the shared pooler username, `DATABASE_SSL_MODE=verify-full`, and `DATABASE_POOL_MAX=1`. The actual login authenticated over the verified CA path, inherited `SELECT` access to 21 runtime tables, retained only the allowed `reader_message.raw_payload` update, and was denied DDL, `DELETE`, unauthorized column update, and `SET ROLE`. `anon` and `authenticated` still lack `respiratory` schema usage and reader access. Existing roles, grants, and RLS policies were not changed.
+- **2026-10-30 Fastify Cloud readiness: PASS.** A short-lived local Fastify process launched from the protected `respiratory_backend` session-pooler configuration with `verify-full`, pool maximum `1`, and the external CA. `/health` returned `200 {\"status\":\"ok\"}` and `/ready` returned `200 {\"status\":\"ready\"}`. No Docker, local Supabase, or mock-hospital process was required. The process was stopped after validation. Its timeout worker was disabled in memory because normal startup schedules write-capable timeout processing; no database mutation was performed.
+- **2026-10-30 synthetic Cloud Auth mappings: PASS.** The three confirmed synthetic Auth UUIDs were mapped in one guarded `verify-full` administrator transaction. Each is an `ACTIVE` private application identity with exactly one role (`DOCTOR`, `TEST_OPERATOR`, or `ADMIN`) and exactly one `MOCK_HOSPITAL_DEMO` membership. Final totals are three Auth users, three Supabase application identities, three role rows, and three membership rows; shape violations are zero. No Auth user, role/grant, RLS, migration, or application-code change was made.
+- **2026-10-30 Docker-free Cloud Auth validation: PASS.** Cloud-mode Vite and local Fastify started without Docker or local Supabase; Fastify used strict TLS/pool `1` and its timeout worker was disabled only in memory. Doctor, Operator, and Admin authenticated successfully. `/v1/me` returned respectively `DOCTOR`/Doctor workspace, `TEST_OPERATOR`/Station workspace, and `ADMIN`/both workspaces. Doctor order worklist, Operator station worklist, and both Admin worklists returned `200`; wrong-role worklists returned `403`; unauthenticated `/v1/me` returned `401`. A Doctor request carrying `X-Role: ADMIN` still returned `403`, confirming private mappings—not client metadata—drive authorization. Processes stopped; no workflow data changed.
+- **2026-10-30 Docker-free synthetic workflow: PASS.** Memory mock hospital, normal-worker Fastify, and Cloud-mode Vite completed one Doctor → Operator → JSON simulator → Doctor-results flow without Docker/local Supabase. The synthetic `SYNTH-0001` identity check and sample completed; one simulator device/attempt/message produced one completed attempt, one processing run, and eight simulated results (two positive classifications). Doctor/Operator cross-worklist denials remained `403`. The normal timeout worker found no overdue attempt and created no timeout transition. Processes stopped. Retained Cloud fixture totals: 1 order, submission, patient reference, sample, attempt, device, reader message, and run; 8 results; no `TIMED_OUT` attempts.
+- **2026-10-30 Cloud release-candidate audit: READY.** Backend `pnpm check` passed (108 tests); frontend lint/typecheck/test/build passed (45 tests); documentation/OpenAPI checks passed; `git diff --check` passed. Cloud inventory confirms 11 migrations and the retained synthetic demo fixture. The Cloud Vite profile is ignored and no protected credential/CA file is tracked. The frontend build retains a non-blocking 619 kB chunk-size warning.
 
-## Remaining before a release decision
+## Blockers
 
-- Review the full uncommitted diff, including user-owned changes.
-- Run the agreed final backend and documentation gates.
-- Decide whether to commit and/or deploy. Do not commit or push without user approval.
+1. No blocker for Docker-free Cloud development or the `v0.2.0-prototype` release candidate. The retained synthetic workflow is intentional and cannot be cleanly deleted because audit history is append-only. Use a separately approved disposable/staging Cloud project for timeout-transition, race, or destructive testing; do not reset this project.
 
-## Standing efficiency rules
+## Phase 3 runtime-role — completed Cloud role creation
 
-- Read only relevant files; use targeted searches and focused tests.
-- Keep changes minimal; avoid browsers unless required.
-- Avoid verbose explanations, redundant summaries, and unnecessary tool calls.
-- Replace obsolete handoff details instead of accumulating history.
+- Current group: `respiratory_runtime` is `NOLOGIN`, `NOINHERIT`, non-superuser, lacks create/replication/bypass privileges, and holds only existing runtime grants; only `postgres` is an admin member.
+- Login: `respiratory_backend LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 1`, with no direct application grants.
+- PostgreSQL 17 membership: its only membership is `respiratory_runtime` with `INHERIT TRUE, SET FALSE, ADMIN FALSE`. It inherits only group grants and cannot administer or `SET ROLE` to the group/`postgres`.
+- Shared session-pooler username: `respiratory_backend.flpnmawomtpyvzjjmxoq`, using the Dashboard-copied host and port `5432`; configure backend-only `DATABASE_URL`, `DATABASE_SSL_MODE=verify-full`, and `DATABASE_POOL_MAX=1`.
+- Password: a unique generated password and percent-encoded pooler URL are in protected user-local mode-`0600` files outside Git. Keep the CA outside Git and export `NODE_EXTRA_CA_CERTS` before Node starts.
+- Verified: role flags/membership/no direct grants; 21 inherited runtime table `SELECT` grants; allowed `raw_payload` update; and denial of DDL, `DELETE`, `SET ROLE`, and unauthorized `reader_message` update. Rollback after use requires no ownership/sessions, revoking membership, then dropping the login.
+
+## Ready-to-use next-task prompt
+
+> Review and stage the approved Cloud migration release-candidate scope for `v0.2.0-prototype`. Exclude `docs/design/GEMINI_HANDOFF.md`, ignored local environment files, certificates, backups, and generated artifacts. Preserve the retained synthetic Cloud demo; do not reset, delete, or modify it. Do not commit, push, or tag without separate approval.
+
+## Cloud browser configuration — complete
+
+- Ignored `web/.env.cloud.local` contains the Cloud Auth URL and publishable key only. Vite loads it with `--mode cloud`; existing ignored `web/.env` remains the local Docker Auth fallback.
+- Focused Vite check confirmed the transformed client uses the Cloud Auth URL and not `127.0.0.1:54321`. The backend uses issuer `https://flpnmawomtpyvzjjmxoq.supabase.co/auth/v1`, audience `authenticated`, and its public JWKS endpoint responded successfully.
+
+## Manual Auth step — complete
+
+- The three requested users were created and confirmed by the user. Their UUID subjects are mapped privately; passwords remain only in the OS Password Manager.
+
+## Synthetic Cloud Auth provisioning plan — ready for separate approval
+
+- Mapping path: Fastify validates Cloud JWT issuer/audience/signature and uses only the verified `sub`; `PostgresHumanIdentityRepository` resolves it from `respiratory.app_user` (`identity_provider='supabase'`), `user_role`, and `user_integration_access`. JWT metadata is ignored for application authorization.
+- Required accounts: one confirmed, visibly synthetic user each for Doctor, Test Operator, and Admin. Map every account to the one active `MOCK_HOSPITAL_DEMO` integration source. Each account receives exactly one application role; no multi-role mapping.
+- Controlled procedure: first inspect Auth Users and private mapping tables for the three synthetic emails/subjects and inspect the active source. Create users interactively in Dashboard Authentication → Users; save generated passwords only to the OS password manager and record only returned UUIDs. In one administrator-owned, `verify-full` PostgreSQL transaction, lock/read the source, insert `app_user` with the UUID, synthetic display name/email, `ACTIVE`, then insert the exact `user_role` and `user_integration_access` rows. Re-read mappings; do not run the local-only provisioning script, which rejects non-loopback databases.
+- Authorization proof: each user signs in and `/v1/me` returns only its expected role/source. Doctor may create/read only own orders and is denied station/admin actions; Operator may access station work only for its source and is denied doctor/admin actions; Admin receives only approved admin and source-scoped permissions. Reject missing/unknown/disabled mapping and invalid JWT. A true cross-doctor ownership check requires a separately approved second Doctor; a true cross-source Cloud check requires a separately approved second source, neither part of this minimum provisioning.
+- Timeout worker: for a no-write Cloud check, preflight that no overdue `RUNNING` attempt exists, start normal Fastify briefly, verify readiness and unchanged counts, then stop. To prove the state transition, use a separate disposable/staging Cloud project: it needs committed synthetic attempt/order/audit rows and audit is append-only, so this target project cannot be cleanly rolled back.

@@ -1,16 +1,24 @@
 # Synthetic mock hospital
 
-This demo service owns synthetic patient records in a PostgreSQL database separate from the respiratory testing platform. Never load real patient data.
+This demo service owns synthetic patient records separate from the respiratory testing platform. Never load real patient data.
 
-## Database setup
+## Docker-free setup
 
-`MOCK_HOSPITAL_DATABASE_URL` may point to a separate local or cloud PostgreSQL database. Docker Compose remains an optional local helper; cloud setup will be configured in a later approved chunk.
+The default `MOCK_HOSPITAL_MODE=memory` serves the three deterministic synthetic fixtures from process memory. It does not connect to PostgreSQL or require Docker.
 
 ```bash
 cp mock-hospital/.env.example mock-hospital/.env
 ```
 
-For the optional Docker path, replace both example passwords and keep the runtime password consistent with `MOCK_HOSPITAL_RUNTIME_PASSWORD`.
+Start the Docker-free service:
+
+```bash
+pnpm mock-hospital:dev
+```
+
+## Optional PostgreSQL mode
+
+Set `MOCK_HOSPITAL_MODE=postgres`, replace both example passwords, and keep the runtime password consistent with `MOCK_HOSPITAL_RUNTIME_PASSWORD`. `MOCK_HOSPITAL_DATABASE_URL` may point to a separate local or cloud PostgreSQL database. Docker Compose is an optional local helper.
 
 ```bash
 pnpm mock-db:start
@@ -27,7 +35,7 @@ GET /v1/patients/{externalPatientId}/verification
 
 - `200`: active synthetic patient record.
 - `404 PATIENT_NOT_FOUND`: unknown or inactive ID.
-- `503 HOSPITAL_UNAVAILABLE`: database unavailable.
+- `503 HOSPITAL_UNAVAILABLE`: configured repository unavailable.
 - `400`: invalid mock-patient ID format.
 
 Seed IDs are `SYNTH-0001`, `SYNTH-0002`, and `SYNTH-0003`. Responses always include `"synthetic": true`.

@@ -10,6 +10,14 @@ Never place real patient data or credentials in this repository. Copy `.env.exam
 
 Set `PAGINATION_CURSOR_SECRET` to at least 32 random bytes. It signs opaque worklist cursors and must remain backend-only; changing it invalidates outstanding cursors safely.
 
+## Database connectivity
+
+`DATABASE_URL` may point at local Docker PostgreSQL or a Supabase Cloud session pooler. `DATABASE_SSL_MODE` accepts `disable`, `require`, or `verify-full`; non-loopback hosts must use `verify-full`, while `disable` and `require` are rejected for them. Loopback defaults to `disable`, preserving the local Docker profile. TLS connections verify the certificate chain and hostname, using the database host from `DATABASE_URL` as the SNI server name. Do not include SSL query parameters such as `sslmode` in `DATABASE_URL`; those are rejected so the validated application configuration remains authoritative. `DATABASE_POOL_MAX` accepts 1–5 and defaults to 5.
+
+For Cloud, copy the exact session-pooler string from Dashboard > Connect and use a dedicated `LOGIN` role that inherits only `respiratory_runtime`. Never use `postgres`, a service-role key, or any frontend key as the runtime database credential. Keep the credential in ignored backend environment storage, URL-encode password characters, set `DATABASE_SSL_MODE=verify-full`, and set `DATABASE_POOL_MAX=1` for the session pooler. The Supabase CA must be trusted by the runtime trust store. Fastify continues to verify Supabase Auth through the configured issuer's JWKS.
+
+Local Docker remains supported with the loopback URL and `DATABASE_SSL_MODE=disable`. Database integration tests stay isolated from Cloud by using `TEST_DATABASE_URL` against a disposable local database only.
+
 ```bash
 pnpm install --frozen-lockfile
 cp .env.example .env
@@ -17,6 +25,25 @@ pnpm dev
 ```
 
 The API defaults to `http://127.0.0.1:3000`. `/health` is process liveness, `/ready` checks PostgreSQL without disclosing connection details, and `/openapi.json` serves the live contract.
+
+## Docker-free Cloud development
+
+Keep the dedicated Cloud session-pooler URL and CA PEM outside Git. Before starting Fastify, set `DATABASE_SSL_MODE=verify-full`, `DATABASE_POOL_MAX=1`, the Cloud Auth issuer, and `NODE_EXTRA_CA_CERTS` to the Dashboard-downloaded CA file. Create ignored `web/.env.cloud.local` with only:
+
+```dotenv
+VITE_SUPABASE_URL=https://<project-ref>.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=<Dashboard publishable key>
+```
+
+Then run the memory mock hospital, Fastify, and Cloud-mode Vite in separate terminals:
+
+```bash
+corepack pnpm mock-hospital:dev
+corepack pnpm dev
+corepack pnpm --dir web exec vite --mode cloud
+```
+
+`web/.env` remains the ignored local Docker Auth fallback. Never use a secret/service-role key, database credential, or device credential in Vite.
 
 ## Verification
 
@@ -37,13 +64,14 @@ Use only a disposable database. The isolated PostgreSQL 16 Docker procedure and 
 
 ## Synthetic demo
 
-The mock hospital has its own database, credential, service, and three synthetic patient fixtures. It never shares tables with the platform.
+The mock hospital defaults to process-local, deterministic synthetic fixtures and never shares tables with the platform. PostgreSQL mode remains available for isolated database testing.
 
 ```bash
 cp mock-hospital/.env.example mock-hospital/.env
-pnpm mock-db:start
 pnpm mock-hospital:dev
 ```
+
+No Docker or PostgreSQL connection is required in the default `MOCK_HOSPITAL_MODE=memory`. To test the optional PostgreSQL mode, set `MOCK_HOSPITAL_MODE=postgres` and run `pnpm mock-db:start` first.
 
 See [Local synthetic demo](demo.md) for platform setup, authentication prerequisites, and the complete flow. Direct Wokwi networking is optional; the supported primary reader path is authenticated JSON import.
 

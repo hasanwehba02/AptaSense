@@ -24,10 +24,9 @@ pnpm test:database
    cp mock-hospital/.env.example mock-hospital/.env
    ```
 
-2. Put unique disposable local passwords in both files. Start the isolated mock hospital database and service:
+2. Start the mock hospital with its default in-memory synthetic fixtures:
 
    ```bash
-   pnpm mock-db:start
    pnpm mock-hospital:dev
    ```
 
@@ -47,4 +46,4 @@ Use the exact requests in [Frontend API handoff](frontend-api-handoff.md): docto
 
 The station reads deliberately omit the patient reference. The order UUID routes the verification request but does not prove patient identity. The mock hospital checks both submitted synthetic identifiers. The API returns no expected identifiers or demographics; an unsuccessful check does not unlock sample or attempt creation.
 
-Do not commit tokens, device credentials, database URLs, `.env` files, or response captures containing credentials. The device key is returned only once. Stop the mock database with `pnpm mock-db:stop`; `pnpm mock-db:reset` destroys only its named local Docker volume and reloads the three synthetic fixtures.
+Do not commit tokens, device credentials, database URLs, `.env` files, or response captures containing credentials. The device key is returned only once. For optional PostgreSQL-mode testing, stop the mock database with `pnpm mock-db:stop`; `pnpm mock-db:reset` destroys only its named local Docker volume and reloads the three synthetic fixtures.
