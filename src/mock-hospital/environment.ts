@@ -2,7 +2,8 @@ export interface MockHospitalEnvironment {
 	host: string;
 	port: number;
 	logLevel: string;
-	databaseUrl: string;
+	mode: "memory" | "postgres";
+	databaseUrl: string | undefined;
 	databaseConnectTimeoutMs: number;
 }
 
@@ -51,6 +52,14 @@ function parseDatabaseUrl(value: string | undefined): string {
 	return value;
 }
 
+function parseMode(value: string | undefined): "memory" | "postgres" {
+	const mode = value?.trim() || "memory";
+	if (mode === "memory" || mode === "postgres") return mode;
+	throw new MockHospitalEnvironmentError(
+		"MOCK_HOSPITAL_MODE must be memory or postgres",
+	);
+}
+
 export function parseMockHospitalEnvironment(
 	source: NodeJS.ProcessEnv,
 ): MockHospitalEnvironment {
@@ -61,6 +70,7 @@ export function parseMockHospitalEnvironment(
 		);
 	}
 
+	const mode = parseMode(source.MOCK_HOSPITAL_MODE);
 	return {
 		host,
 		port: parseInteger(
@@ -71,7 +81,11 @@ export function parseMockHospitalEnvironment(
 			65_535,
 		),
 		logLevel: source.MOCK_HOSPITAL_LOG_LEVEL?.trim() || "info",
-		databaseUrl: parseDatabaseUrl(source.MOCK_HOSPITAL_DATABASE_URL),
+		mode,
+		databaseUrl:
+			mode === "postgres"
+				? parseDatabaseUrl(source.MOCK_HOSPITAL_DATABASE_URL)
+				: undefined,
 		databaseConnectTimeoutMs: parseInteger(
 			"MOCK_HOSPITAL_DATABASE_CONNECT_TIMEOUT_MS",
 			source.MOCK_HOSPITAL_DATABASE_CONNECT_TIMEOUT_MS,

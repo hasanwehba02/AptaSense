@@ -1,12 +1,16 @@
 import { buildMockHospitalApp } from "./app.js";
 import { parseMockHospitalEnvironment } from "./environment.js";
+import { createMemoryMockPatientRepository } from "./memory-patient-repository.js";
 import { createPostgresMockPatientRepository } from "./postgres-patient-repository.js";
 
 const environment = parseMockHospitalEnvironment(process.env);
-const repository = createPostgresMockPatientRepository(
-	environment.databaseUrl,
-	environment.databaseConnectTimeoutMs,
-);
+const repository =
+	environment.mode === "memory"
+		? createMemoryMockPatientRepository()
+		: createPostgresMockPatientRepository(
+				environment.databaseUrl as string,
+				environment.databaseConnectTimeoutMs,
+			);
 const app = await buildMockHospitalApp({
 	repository,
 	logger: { level: environment.logLevel },
