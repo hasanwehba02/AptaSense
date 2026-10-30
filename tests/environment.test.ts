@@ -22,6 +22,8 @@ describe("parseEnvironment", () => {
 			logLevel: "info",
 			databaseUrl: validEnvironment.DATABASE_URL,
 			databaseConnectTimeoutMs: 2000,
+			databaseSslMode: "disable",
+			databasePoolMax: 5,
 			supabaseAuthIssuer: validEnvironment.SUPABASE_AUTH_ISSUER,
 			supabaseAuthAudience: "authenticated",
 			paginationCursorSecret: validEnvironment.PAGINATION_CURSOR_SECRET,
@@ -117,6 +119,116 @@ describe("parseEnvironment", () => {
 				parseEnvironment({
 					...validEnvironment,
 					MOCK_HOSPITAL_SOURCE_CODE: "bad source",
+				}),
+			EnvironmentError,
+		);
+	});
+
+	it("defaults non-loopback databases to certificate-verified TLS", () => {
+		const environment = parseEnvironment({
+			...validEnvironment,
+			DATABASE_URL: "postgresql://app:secret@db.example.test:5432/platform",
+		});
+
+		assert.equal(environment.databaseSslMode, "verify-full");
+	});
+
+	it("rejects insecure TLS modes for non-loopback databases", () => {
+		for (const mode of ["disable", "require"]) {
+			assert.throws(
+				() =>
+					parseEnvironment({
+						...validEnvironment,
+						DATABASE_URL:
+							"postgresql://app:secret@db.example.test:5432/platform",
+						DATABASE_SSL_MODE: mode,
+					}),
+				{
+					name: "EnvironmentError",
+					message:
+						"DATABASE_SSL_MODE must be verify-full for non-loopback database hosts",
+				},
+			);
+		}
+	});
+
+	it("rejects SSL query parameters in the database URL", () => {
+		for (const parameter of [
+			"sslmode=disable",
+			"sslrootcert=/tmp/ca.pem",
+			"sslcert=/tmp/cert.pem",
+			"sslkey=/tmp/key.pem",
+			"sslcrl=/tmp/crl.pem",
+		]) {
+			assert.throws(
+				() =>
+					parseEnvironment({
+						...validEnvironment,
+						DATABASE_URL: `postgresql://app:secret@localhost:5432/platform?${parameter}`,
+					}),
+				{
+					name: "EnvironmentError",
+					message:
+						"DATABASE_URL must not contain SSL query parameters; configure TLS with DATABASE_SSL_MODE",
+				},
+			);
+		}
+	});
+
+	it("allows disabling TLS only for loopback databases", () => {
+		assert.equal(
+			parseEnvironment({
+				...validEnvironment,
+				DATABASE_URL: "postgresql://app:secret@[::1]:5432/platform",
+				DATABASE_SSL_MODE: "disable",
+			}).databaseSslMode,
+			"disable",
+		);
+	});
+
+	it("accepts certificate verification and Cloud session-pooler settings", () => {
+		const environment = parseEnvironment({
+			...validEnvironment,
+			DATABASE_URL:
+				"postgresql://respiratory_runtime.flpnmawomtpyvzjjmxoq:secret@aws-0-example.pooler.supabase.com:5432/postgres",
+			DATABASE_SSL_MODE: "verify-full",
+			DATABASE_POOL_MAX: "1",
+		});
+
+		assert.equal(environment.databaseSslMode, "verify-full");
+		assert.equal(environment.databasePoolMax, 1);
+	});
+
+	it("rejects invalid database TLS modes and pool sizes", () => {
+		assert.throws(
+			() =>
+				parseEnvironment({
+					...validEnvironment,
+					DATABASE_SSL_MODE: "prefer",
+				}),
+			EnvironmentError,
+		);
+		assert.throws(
+			() =>
+				parseEnvironment({
+					...validEnvironment,
+					DATABASE_POOL_MAX: "0",
+				}),
+			EnvironmentError,
+		);
+		assert.throws(
+			() =>
+				parseEnvironment({
+					...validEnvironment,
+					DATABASE_POOL_MAX: "6",
+				}),
+			EnvironmentError,
+		);
+		assert.throws(
+			() =>
+				parseEnvironment({
+					...validEnvironment,
+					DATABASE_POOL_MAX: "many",
 				}),
 			EnvironmentError,
 		);

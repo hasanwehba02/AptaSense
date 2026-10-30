@@ -8,9 +8,11 @@ const LOG_LEVEL_VALUES = [
 	"trace",
 	"silent",
 ] as const;
+const DATABASE_SSL_MODE_VALUES = ["disable", "require", "verify-full"] as const;
 
 type NodeEnvironment = (typeof NODE_ENV_VALUES)[number];
 type LogLevel = (typeof LOG_LEVEL_VALUES)[number];
+export type DatabaseSslMode = (typeof DATABASE_SSL_MODE_VALUES)[number];
 
 export interface Environment {
 	nodeEnv: NodeEnvironment;
@@ -19,6 +21,8 @@ export interface Environment {
 	logLevel: LogLevel;
 	databaseUrl: string;
 	databaseConnectTimeoutMs: number;
+	databaseSslMode: DatabaseSslMode;
+	databasePoolMax: number;
 	supabaseAuthIssuer: string;
 	supabaseAuthAudience: string;
 	paginationCursorSecret: string;
@@ -90,7 +94,39 @@ function parseDatabaseUrl(value: string | undefined): string {
 		);
 	}
 
+	if (
+		[...url.searchParams.keys()].some((name) =>
+			name.toLowerCase().startsWith("ssl"),
+		)
+	) {
+		throw new EnvironmentError(
+			"DATABASE_URL must not contain SSL query parameters; configure TLS with DATABASE_SSL_MODE",
+		);
+	}
+
 	return value;
+}
+
+function parseDatabaseSslMode(
+	value: string | undefined,
+	databaseUrl: string,
+): DatabaseSslMode {
+	const hostname = new URL(databaseUrl).hostname;
+	const loopback = ["127.0.0.1", "localhost", "[::1]", "::1"].includes(
+		hostname,
+	);
+	const mode = parseChoice(
+		"DATABASE_SSL_MODE",
+		value,
+		DATABASE_SSL_MODE_VALUES,
+		loopback ? "disable" : "verify-full",
+	);
+	if (!loopback && mode !== "verify-full") {
+		throw new EnvironmentError(
+			"DATABASE_SSL_MODE must be verify-full for non-loopback database hosts",
+		);
+	}
+	return mode;
 }
 
 function parseAuthIssuer(
@@ -186,6 +222,7 @@ export function parseEnvironment(source: NodeJS.ProcessEnv): Environment {
 	if (!/^[A-Z][A-Z0-9_]{1,63}$/.test(mockHospitalSourceCode)) {
 		throw new EnvironmentError("MOCK_HOSPITAL_SOURCE_CODE has invalid format");
 	}
+	const databaseUrl = parseDatabaseUrl(source.DATABASE_URL);
 
 	return {
 		nodeEnv,
@@ -197,13 +234,24 @@ export function parseEnvironment(source: NodeJS.ProcessEnv): Environment {
 			LOG_LEVEL_VALUES,
 			"info",
 		),
-		databaseUrl: parseDatabaseUrl(source.DATABASE_URL),
+		databaseUrl,
 		databaseConnectTimeoutMs: parseInteger(
 			"DATABASE_CONNECT_TIMEOUT_MS",
 			source.DATABASE_CONNECT_TIMEOUT_MS,
 			2000,
 			100,
 			30_000,
+		),
+		databaseSslMode: parseDatabaseSslMode(
+			source.DATABASE_SSL_MODE,
+			databaseUrl,
+		),
+		databasePoolMax: parseInteger(
+			"DATABASE_POOL_MAX",
+			source.DATABASE_POOL_MAX,
+			5,
+			1,
+			5,
 		),
 		supabaseAuthIssuer: parseAuthIssuer(
 			"SUPABASE_AUTH_ISSUER",

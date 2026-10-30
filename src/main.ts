@@ -30,6 +30,10 @@ const environment = parseEnvironment(process.env);
 const database = createPostgresDependency(
 	environment.databaseUrl,
 	environment.databaseConnectTimeoutMs,
+	{
+		sslMode: environment.databaseSslMode,
+		poolMax: environment.databasePoolMax,
+	},
 );
 const humanAuthenticator = new HumanAuthenticator(
 	createSupabaseTokenVerifier({
