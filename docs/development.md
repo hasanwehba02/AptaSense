@@ -35,15 +35,13 @@ VITE_SUPABASE_URL=https://<project-ref>.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=<Dashboard publishable key>
 ```
 
-Then run the memory mock hospital, Fastify, and Cloud-mode Vite in separate terminals:
+Then start the memory mock hospital, Fastify, and Cloud-mode Vite together:
 
 ```bash
-corepack pnpm mock-hospital:dev
-corepack pnpm dev
-corepack pnpm --dir web exec vite --mode cloud
+corepack pnpm dev:cloud
 ```
 
-`web/.env` remains the ignored local Docker Auth fallback. Never use a secret/service-role key, database credential, or device credential in Vite.
+The launcher reads shared configuration from ignored `.env`, then loads the protected user-local `~/.config/respiratory-virus-platform/respiratory-backend.env` and adjacent `supabase-prod-ca-2021.crt`; set `RESPIRATORY_CLOUD_ENV_FILE` and `RESPIRATORY_CLOUD_CA_FILE` only to use different protected paths. The Cloud profile overrides local database settings, preventing a Docker fallback. The launcher verifies the CA path, strict TLS/pool-one restricted runtime profile, required local files, and ports `3000`, `3001`, and `5173` before starting. It forces `MOCK_HOSPITAL_MODE=memory`; Ctrl+C terminates all child services. `web/.env` remains the ignored local Docker Auth fallback. Never use a secret/service-role key, database credential, or device credential in Vite.
 
 ## Verification
 

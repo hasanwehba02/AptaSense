@@ -123,15 +123,13 @@ The API defaults to `http://127.0.0.1:3000`; its health and readiness endpoints 
 
 Keep the Cloud backend connection and CA PEM outside Git. Set `DATABASE_URL` to the dedicated session-pooler login, `DATABASE_SSL_MODE=verify-full`, `DATABASE_POOL_MAX=1`, `SUPABASE_AUTH_ISSUER=https://<project-ref>.supabase.co/auth/v1`, and export `NODE_EXTRA_CA_CERTS` to the Dashboard-downloaded CA PEM. Create ignored `web/.env.cloud.local` with the Cloud URL and its **publishable** key only; never place a database URL, device key, secret key, or service-role key in Vite configuration.
 
-In separate terminals:
+Run the complete Docker-free environment with:
 
 ```bash
-corepack pnpm mock-hospital:dev
-corepack pnpm dev
-corepack pnpm --dir web exec vite --mode cloud
+corepack pnpm dev:cloud
 ```
 
-This runs the memory mock hospital, local Fastify, and Cloud-Auth frontend without Docker. Docker remains optional for local Supabase exploration and disposable integration tests only.
+The launcher reads shared non-database settings from ignored `.env`, then overrides database settings with the protected user-local `~/.config/respiratory-virus-platform/respiratory-backend.env` and adjacent `supabase-prod-ca-2021.crt`. Override those paths with `RESPIRATORY_CLOUD_ENV_FILE` and `RESPIRATORY_CLOUD_CA_FILE` when needed. It validates the restricted `respiratory_backend` Cloud profile and ports `3000`, `3001`, and `5173`, then starts Fastify, the memory mock hospital, and Cloud-mode Vite. Use Ctrl+C to stop all three. Docker remains optional for local Supabase exploration and disposable integration tests only.
 
 ### Test and build
 
