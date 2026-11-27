@@ -231,7 +231,7 @@ export function DoctorOrdersWorklist() {
 										<th scope="col">Ordered</th>
 										<th scope="col">Source</th>
 										<th scope="col">Patient ref</th>
-										<th scope="col">Order ref</th>
+										<th scope="col">Test ID</th>
 										<th scope="col">Priority</th>
 										<th scope="col">Status</th>
 										<th scope="col">Result</th>
@@ -252,7 +252,9 @@ export function DoctorOrdersWorklist() {
 													to={`/doctor/orders/${order.id}`}
 													className="order-ref-link"
 												>
-													{order.externalOrderId ?? "View order"}
+													{order.testId ??
+														order.externalOrderId ??
+														"View order"}
 												</Link>
 											</td>
 											<td>

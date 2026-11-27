@@ -11,12 +11,19 @@ vi.mock("../features/doctor/order-creation/new-order-page", () => ({
 	),
 }));
 
-it("navigates to the doctor worklist after order creation", () => {
+vi.mock("../workspace/workspace-provider", () => ({
+	useWorkspace: () => ({ orderSources: [] }),
+}));
+
+it("opens the new order after creation", () => {
 	render(
 		<MemoryRouter initialEntries={["/doctor/orders/new"]}>
 			<Routes>
 				<Route element={<NewOrderRoutePage />} path="/doctor/orders/new" />
-				<Route element={<h1>Doctor orders</h1>} path="/doctor/orders" />
+				<Route
+					element={<h1>Order details</h1>}
+					path="/doctor/orders/:orderId"
+				/>
 			</Routes>
 		</MemoryRouter>,
 	);
@@ -24,6 +31,6 @@ it("navigates to the doctor worklist after order creation", () => {
 	fireEvent.click(screen.getByRole("button", { name: "Complete order" }));
 
 	expect(
-		screen.getByRole("heading", { name: "Doctor orders" }),
+		screen.getByRole("heading", { name: "Order details" }),
 	).toBeInTheDocument();
 });

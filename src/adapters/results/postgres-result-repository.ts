@@ -107,16 +107,7 @@ export class PostgresResultRepository implements ResultRepository {
 			 where attempt.test_order_id = $1 order by target.channel_number`,
 			[orderId],
 		);
-		const notes = await this.pool.query<{
-			id: string;
-			author_id: string;
-			note_text: string;
-			created_at: Date;
-		}>(
-			`select id, author_id, note_text, created_at from respiratory.clinical_note
-			 where test_order_id = $1 order by created_at, id`,
-			[orderId],
-		);
+		const notes = await this.listNotes(orderId, false);
 		const runRecords = runs.rows.map<RunResult>((run) => ({
 			id: run.id,
 			runNumber: run.run_number,
@@ -178,19 +169,55 @@ export class PostgresResultRepository implements ResultRepository {
 						attempt.id,
 				),
 			})),
-			notes: notes.rows.map((note) => ({
-				id: note.id,
-				authorId: note.author_id,
-				text: note.note_text,
-				createdAt: note.created_at,
-			})),
+			notes,
 		};
+	}
+
+	listStationNotes(orderId: string): Promise<NoteRecord[]> {
+		return this.listNotes(orderId, true);
+	}
+
+	private async listNotes(
+		orderId: string,
+		stationOnly: boolean,
+	): Promise<NoteRecord[]> {
+		// Audit actions record the note's origin and audience without copying its text.
+		const { rows } = await this.pool.query<{
+			id: string;
+			author_id: string;
+			note_text: string;
+			created_at: Date;
+			note_action: string | null;
+		}>(
+			`select notes.* from (
+			   select n.id, n.author_id, n.note_text, n.created_at, (
+			     select a.action from respiratory.audit_event a
+			     where a.test_order_id = n.test_order_id and a.actor_id = n.author_id::text
+			       and a.action in ('STATION_NOTE_ADDED', 'DOCTOR_HANDOFF_NOTE_ADDED')
+			       and a.details->>'noteId' = n.id::text
+			     limit 1
+			   ) as note_action
+			   from respiratory.clinical_note n where n.test_order_id = $1
+			 ) notes where not $2::boolean or notes.note_action is not null
+			 order by notes.created_at, notes.id`,
+			[orderId, stationOnly],
+		);
+		return rows.map((note) => ({
+			id: note.id,
+			authorId: note.author_id,
+			text: note.note_text,
+			createdAt: note.created_at,
+			kind: note.note_action === "STATION_NOTE_ADDED" ? "STATION" : "DOCTOR",
+			sharedWithStation: note.note_action !== null,
+		}));
 	}
 
 	async addNote(input: {
 		orderId: string;
 		actorUserId: string;
 		text: string;
+		kind?: NoteRecord["kind"];
+		sharedWithStation?: boolean;
 	}): Promise<NoteRecord> {
 		const client = await this.pool.connect();
 		try {
@@ -207,11 +234,20 @@ export class PostgresResultRepository implements ResultRepository {
 			);
 			const note = inserted.rows[0];
 			if (!note) throw new Error("Clinical note was not created");
+			const kind = input.kind ?? "DOCTOR";
+			const sharedWithStation =
+				kind === "STATION" || input.sharedWithStation === true;
+			const action =
+				kind === "STATION"
+					? "STATION_NOTE_ADDED"
+					: sharedWithStation
+						? "DOCTOR_HANDOFF_NOTE_ADDED"
+						: "CLINICAL_NOTE_ADDED";
 			await client.query(
 				`insert into respiratory.audit_event
 				 (test_order_id, actor_type, actor_id, action, details)
-				 values ($1, 'USER', $2, 'CLINICAL_NOTE_ADDED', $3)`,
-				[input.orderId, input.actorUserId, { noteId: note.id }],
+				 values ($1, 'USER', $2, $3, $4)`,
+				[input.orderId, input.actorUserId, action, { noteId: note.id }],
 			);
 			await client.query("commit");
 			return {
@@ -219,6 +255,8 @@ export class PostgresResultRepository implements ResultRepository {
 				authorId: note.author_id,
 				text: note.note_text,
 				createdAt: note.created_at,
+				kind,
+				sharedWithStation,
 			};
 		} catch (error) {
 			await client.query("rollback");

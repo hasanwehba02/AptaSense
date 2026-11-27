@@ -24,7 +24,7 @@ describe("doctor action presentation", () => {
 			target: { value: "  follow up  " },
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Add note" }));
-		expect(onAdd).toHaveBeenCalledWith("follow up");
+		expect(onAdd).toHaveBeenCalledWith("follow up", false);
 	});
 
 	it("passes API-required reasons and sample id through callbacks", () => {
@@ -33,12 +33,14 @@ describe("doctor action presentation", () => {
 		const onClose = vi.fn();
 		render(
 			<DoctorOrderActions
+				retrySamples={[{ id: "sample-1", sampleCode: "S-1" }]}
 				onRetry={onRetry}
 				onCancel={onCancel}
 				onClose={onClose}
 			/>,
 		);
-		fireEvent.change(screen.getByLabelText("Sample ID"), {
+		fireEvent.click(screen.getByText("Order actions"));
+		fireEvent.change(screen.getByLabelText("Sample", { selector: "select" }), {
 			target: { value: "sample-1" },
 		});
 		fireEvent.change(screen.getByLabelText("Retry reason"), {
@@ -61,6 +63,7 @@ describe("doctor action presentation", () => {
 	it("renders errors and disables controls when requested", () => {
 		render(
 			<DoctorOrderActions
+				retrySamples={[{ id: "sample-1", sampleCode: "S-1" }]}
 				disabled
 				error="Not allowed"
 				onRetry={vi.fn()}
@@ -68,6 +71,7 @@ describe("doctor action presentation", () => {
 				onClose={vi.fn()}
 			/>,
 		);
+		fireEvent.click(screen.getByText("Order actions"));
 		expect(screen.getAllByRole("alert").length).toBeGreaterThan(0);
 		expect(screen.getByRole("button", { name: "Retry sample" })).toHaveProperty(
 			"disabled",

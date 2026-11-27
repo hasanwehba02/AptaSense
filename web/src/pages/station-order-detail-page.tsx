@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useApiClient } from "../api/api-provider";
@@ -6,6 +6,7 @@ import { isApiError } from "../api/client";
 import type { paths } from "../api/generated/schema";
 import { ErrorState } from "../components/feedback/error-state";
 import { LoadingState } from "../components/feedback/loading-state";
+import { ClinicalNotes } from "../features/doctor/actions/clinical-notes";
 
 type StationOrder =
 	paths["/v1/station/orders/{orderId}"]["get"]["responses"][200]["content"]["application/json"];
@@ -13,7 +14,8 @@ type Verification =
 	paths["/v1/orders/{orderId}/patient-identity-verifications"]["post"]["responses"][201]["content"]["application/json"];
 type StationAttempt =
 	paths["/v1/station/attempts/{attemptId}"]["get"]["responses"][200]["content"]["application/json"];
-const label = (value: string) => value.replaceAll("_", " ");
+const label = (value: string) =>
+	value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ");
 const activeOrder = (value?: string) =>
 	value === "REQUESTED" || value === "IN_PROGRESS";
 const activeAttempt = (value?: string) =>
@@ -57,14 +59,19 @@ function verificationError(error: unknown) {
 
 function VerificationForm({
 	orderId,
+	registeredPatient,
+	onVerificationStarted,
 	onVerified,
 }: {
 	orderId: string;
+	registeredPatient: boolean;
+	onVerificationStarted: () => void;
 	onVerified: (value: Verification) => void;
 }) {
 	const client = useApiClient();
 	const cache = useQueryClient();
 	const [identifier, setIdentifier] = useState("");
+	const [tcNumber, setTcNumber] = useState("");
 	const [dob, setDob] = useState("");
 	const [result, setResult] = useState<Verification | null>(null);
 	const [error, setError] = useState<unknown>(null);
@@ -72,12 +79,22 @@ function VerificationForm({
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (busy) return;
-		if (!identifier || !dob) {
+		if (!identifier.trim() || !dob) {
 			setError(new Error("Enter both patient-presented identity details."));
 			return;
 		}
-		const body = { patientIdentifier: identifier, dateOfBirth: dob };
+		if (registeredPatient && !/^\d{11}$/.test(tcNumber)) {
+			setError(new Error("Enter the 11-digit T.C. identity number."));
+			return;
+		}
+		const body = {
+			patientIdentifier: identifier.trim(),
+			dateOfBirth: dob,
+			...(registeredPatient ? { tcNumber } : {}),
+		};
+		onVerificationStarted();
 		setIdentifier("");
+		setTcNumber("");
 		setDob("");
 		setError(null);
 		setResult(null);
@@ -114,36 +131,63 @@ function VerificationForm({
 				<div>
 					<h2 id="identity-verification-title">Verify identity</h2>
 					<p>
-						Ask the patient to present both details. Order selection is not
-						identity confirmation.
+						{registeredPatient
+							? "Enter the TC number and date of birth, then confirm the patient identifier."
+							: "Enter the ID and date of birth presented for this sample."}
 					</p>
 				</div>
 			</div>
 			<form className="station-form" noValidate onSubmit={submit}>
-				<div className="form-field">
-					<label htmlFor="patient-identifier">
-						Patient-presented identifier
-					</label>
-					<input
-						autoComplete="off"
-						id="patient-identifier"
-						maxLength={64}
-						name="patientIdentifier"
-						spellCheck={false}
-						onChange={(event) => setIdentifier(event.target.value)}
-						value={identifier}
-					/>
-				</div>
+				{registeredPatient && (
+					<div className="form-field">
+						<label htmlFor="station-tc">T.C. identity number</label>
+						<input
+							id="station-tc"
+							inputMode="numeric"
+							autoComplete="off"
+							maxLength={11}
+							required
+							value={tcNumber}
+							onChange={(event) => {
+								setTcNumber(event.target.value);
+								setError(null);
+							}}
+						/>
+					</div>
+				)}
 				<div className="form-field">
 					<label htmlFor="patient-dob">Patient-presented date of birth</label>
 					<input
 						autoComplete="off"
 						id="patient-dob"
 						name="dateOfBirth"
-						onChange={(event) => setDob(event.target.value)}
-						placeholder="YYYY-MM-DD"
+						required
+						onChange={(event) => {
+							setDob(event.target.value);
+							setError(null);
+						}}
 						type="date"
 						value={dob}
+					/>
+				</div>
+				<div className="form-field">
+					<label htmlFor="patient-identifier">
+						{registeredPatient
+							? "AptaSense patient identifier"
+							: "Patient-presented identifier"}
+					</label>
+					<input
+						autoComplete="off"
+						id="patient-identifier"
+						maxLength={64}
+						name="patientIdentifier"
+						required
+						spellCheck={false}
+						onChange={(event) => {
+							setIdentifier(event.target.value);
+							setError(null);
+						}}
+						value={identifier}
 					/>
 				</div>
 				<button disabled={busy} type="submit">
@@ -158,7 +202,8 @@ function VerificationForm({
 			{error ? (
 				<p className="form-error" role="alert">
 					{error instanceof Error &&
-					error.message === "Enter both patient-presented identity details."
+					(error.message === "Enter both patient-presented identity details." ||
+						error.message === "Enter the 11-digit T.C. identity number.")
 						? error.message
 						: verificationError(error)}
 				</p>
@@ -263,44 +308,46 @@ function SampleActions({
 					2
 				</span>
 				<div>
-					<h2 id="sample-actions-title">Register & verify sample</h2>
-					<p>
-						Use a unique code for the collected sample, then verify it before
-						creating an attempt.
-					</p>
+					<h2 id="sample-actions-title">
+						{operationalActive ? "Register & verify sample" : "Samples"}
+					</h2>
+					{operationalActive && (
+						<p>
+							Use a unique code for the collected sample, then verify it before
+							creating an attempt.
+						</p>
+					)}
 				</div>
 			</div>
-			<form className="station-form" onSubmit={register}>
-				<div className="form-field">
-					<label htmlFor="sample-code">Sample code</label>
-					<input
-						autoComplete="off"
-						id="sample-code"
-						maxLength={128}
-						name="sampleCode"
-						spellCheck={false}
-						onChange={(event) => setCode(event.target.value)}
-						value={code}
-					/>
-				</div>
-				<button
-					disabled={busy || !verified || !operationalActive}
-					type="submit"
-				>
-					{busy ? "Working…" : "Register sample"}
-				</button>
-			</form>
-			{!verified ? (
+			{operationalActive && (
+				<form className="station-form" onSubmit={register}>
+					<div className="form-field">
+						<label htmlFor="sample-code">Sample code</label>
+						<input
+							autoComplete="off"
+							id="sample-code"
+							disabled={busy || !verified || !operationalActive}
+							maxLength={128}
+							name="sampleCode"
+							spellCheck={false}
+							onChange={(event) => setCode(event.target.value)}
+							value={code}
+						/>
+					</div>
+					<button
+						disabled={busy || !verified || !operationalActive}
+						type="submit"
+					>
+						{busy ? "Working…" : "Register sample"}
+					</button>
+				</form>
+			)}
+			{!verified && operationalActive ? (
 				<p className="station-gate-notice">
-					Verify identity before registering or verifying a sample.
+					Available after identity verification.
 				</p>
 			) : null}
-			{!operationalActive ? (
-				<p className="station-gate-notice">
-					Sample actions are unavailable because this order is no longer active.
-				</p>
-			) : null}
-			{order.samples.length === 0 ? (
+			{order.samples.length === 0 && (verified || !operationalActive) ? (
 				<p className="station-empty-ledger">
 					No samples registered for this order.
 				</p>
@@ -324,7 +371,7 @@ function SampleActions({
 										</span>
 									</td>
 									<td>
-										{sample.status === "REGISTERED" ? (
+										{operationalActive && sample.status === "REGISTERED" ? (
 											<button
 												className="btn btn-secondary btn-sm"
 												disabled={busy || !verified || !operationalActive}
@@ -495,18 +542,15 @@ function Attempts({
 					3
 				</span>
 				<div>
-					<h2 id="attempt-actions-title">Create & run attempt</h2>
-					<p>
-						Reader operations are simulated locally and do not provide clinical
-						interpretation.
-					</p>
+					<h2 id="attempt-actions-title">
+						{operationalActive ? "Run the reader" : "Attempt history"}
+					</h2>
+					{operationalActive && (
+						<p>Start the reader after the sample has been verified.</p>
+					)}
 				</div>
 			</div>
-			<p className="research-notice">
-				<strong>Simulation only.</strong> Local reader activity is for research
-				workflow training.
-			</p>
-			{!current && sample ? (
+			{operationalActive && !current && sample ? (
 				<button
 					disabled={busy || !verified || !operationalActive}
 					onClick={() => void create()}
@@ -515,12 +559,12 @@ function Attempts({
 					{busy ? "Working…" : "Create initial attempt"}
 				</button>
 			) : null}
-			{!current && !sample ? (
+			{operationalActive && !current && !sample ? (
 				<p className="station-gate-notice">
-					A verified, unused sample is required to create an attempt.
+					Available once a sample is verified.
 				</p>
 			) : null}
-			{current ? (
+			{operationalActive && current ? (
 				<>
 					<p className="station-attempt-state">
 						Attempt {current.attemptNumber}: {label(current.status)}.
@@ -565,7 +609,7 @@ function Attempts({
 					{label(detail.data.status)}.
 				</p>
 			) : null}
-			<h3>Attempt history</h3>
+			{operationalActive && <h3>Attempt history</h3>}
 			{order.attempts.length === 0 ? (
 				<p className="station-empty-ledger">No attempts have been created.</p>
 			) : (
@@ -605,6 +649,58 @@ function Attempts({
 				</p>
 			) : null}
 		</section>
+	);
+}
+
+function StationNotes({ orderId }: { orderId: string }) {
+	const client = useApiClient();
+	const queryClient = useQueryClient();
+	const key = ["station-order-notes", orderId];
+	const notes = useQuery({
+		queryKey: key,
+		refetchInterval: 15_000,
+		queryFn: () =>
+			client.requestPath("get", "/v1/station/orders/{orderId}/notes", {
+				orderId,
+			}),
+	});
+	const save = useMutation({
+		mutationFn: (text: string) =>
+			client.requestPath(
+				"post",
+				"/v1/station/orders/{orderId}/notes",
+				{ orderId },
+				{
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ text }),
+				},
+			),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: key }),
+				queryClient.invalidateQueries({
+					queryKey: ["doctor-order-results", orderId],
+				}),
+			]);
+		},
+	});
+	return (
+		<ClinicalNotes
+			station
+			notes={Array.isArray(notes.data) ? notes.data : []}
+			onAdd={async (text) => {
+				await save.mutateAsync(text);
+			}}
+			disabled={save.isPending}
+			loading={notes.isPending}
+			error={
+				save.error
+					? "Could not save the note. Try again."
+					: notes.error
+						? "Could not load station notes."
+						: undefined
+			}
+		/>
 	);
 }
 
@@ -662,17 +758,23 @@ export function StationOrderDetailPage() {
 	const verified = Boolean(
 		verification && new Date(verification.expiresAt).getTime() > Date.now(),
 	);
+	const operationalActive = activeOrder(order.status);
+	const activeStep = !verified
+		? 1
+		: order.samples.some((sample) => sample.status === "VERIFIED") ||
+				order.activeAttempt
+			? 3
+			: 2;
 	return (
-		<main className="station-detail">
+		<section className="station-detail">
 			<Link className="station-back-link" to="/station/orders">
-				Back to operational queue
+				Back to station queue
 			</Link>
 			<div className="station-detail-header">
 				<div>
-					<h1>Operational order {order.externalOrderId ?? order.id}</h1>
-					<p className="page-context">
-						Source: {order.integrationSourceCode} · Priority:{" "}
-						{label(order.priority)}
+					<h1>Testing order</h1>
+					<p className="order-reference">
+						Test ID <code>{order.testId ?? order.id}</code>
 					</p>
 				</div>
 				<span
@@ -685,43 +787,65 @@ export function StationOrderDetailPage() {
 					{label(order.status)}
 				</span>
 			</div>
-			{verificationExpired ? (
+			{operationalActive && verificationExpired ? (
 				<p className="station-expiry-notice" role="status">
 					Identity verification expired at{" "}
 					{new Date(verification?.expiresAt ?? "").toLocaleString()}. Verify
 					again before continuing.
 				</p>
 			) : null}
-			<ol className="station-workflow-overview" aria-label="Testing workflow">
-				<li>Verify identity</li>
-				<li>Prepare sample</li>
-				<li>Run reader attempt</li>
-			</ol>
-			<VerificationForm
-				orderId={order.id}
-				onVerified={(value) => {
-					setVerificationExpired(false);
-					setVerification(value);
-				}}
-			/>
-			<SampleActions
-				clearVerification={() => {
-					setVerificationExpired(false);
-					setVerification(null);
-				}}
-				order={order}
-				operationalActive={activeOrder(order.status)}
-				verified={verified && !verificationExpired}
-			/>
-			<Attempts
-				clearVerification={() => {
-					setVerificationExpired(false);
-					setVerification(null);
-				}}
-				order={order}
-				operationalActive={activeOrder(order.status)}
-				verified={verified && !verificationExpired}
-			/>
-		</main>
+			{operationalActive && (
+				<ol className="station-workflow-overview" aria-label="Testing workflow">
+					<li aria-current={activeStep === 1 ? "step" : undefined}>
+						Verify identity
+					</li>
+					<li aria-current={activeStep === 2 ? "step" : undefined}>
+						Prepare sample
+					</li>
+					<li aria-current={activeStep === 3 ? "step" : undefined}>
+						Run the reader
+					</li>
+				</ol>
+			)}
+			<div className="station-detail-layout">
+				<div className="station-steps">
+					{operationalActive && (
+						<VerificationForm
+							orderId={order.id}
+							registeredPatient={order.registeredPatient ?? false}
+							onVerificationStarted={() => {
+								setVerificationExpired(false);
+								setVerification(null);
+							}}
+							onVerified={(value) => {
+								setVerificationExpired(false);
+								setVerification(value);
+							}}
+						/>
+					)}
+					<SampleActions
+						clearVerification={() => {
+							setVerificationExpired(false);
+							setVerification(null);
+						}}
+						order={order}
+						operationalActive={operationalActive}
+						verified={verified && !verificationExpired}
+					/>
+					<Attempts
+						clearVerification={() => {
+							setVerificationExpired(false);
+							setVerification(null);
+						}}
+						order={order}
+						operationalActive={operationalActive}
+						verified={verified && !verificationExpired}
+					/>
+				</div>
+				<aside>
+					<StationNotes key={order.id} orderId={order.id} />
+				</aside>
+			</div>
+		</section>
 	);
 }

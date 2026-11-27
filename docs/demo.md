@@ -1,6 +1,6 @@
 # Local synthetic demo
 
-This demo uses only `SYNTH-0001`, `SYNTH-0002`, or `SYNTH-0003` and synthetic 0–100 reader signals. It is not a clinical demonstration.
+Use only the synthetic patient details and reader inputs listed in this runbook.
 
 ## Reproducible automated demo
 
@@ -42,7 +42,11 @@ The platform migrations are the ordered files in `supabase/migrations/`. For a f
 
 ## Demonstration flow
 
-Use the exact requests in [Frontend API handoff](frontend-api-handoff.md): doctor creates an order for `SYNTH-0001`; operator polls `/v1/station/orders` and loads `/v1/station/orders/{orderId}`; operator submits the synthetic patient identifier `SYNTH-0001` and date of birth `1990-01-01` to `/v1/orders/{orderId}/patient-identity-verifications`; operator registers and verifies a new synthetic sample; operator creates and starts an attempt using an administrator-created simulator device; the operator may poll `/v1/station/attempts/{attemptId}`; the simulator sends JSON to `/v1/reader/messages`; doctor polls `/v1/orders/{orderId}/results`. Verify again if the 15-minute validity period ends before any gated operation or retry creation.
+In AptaSense, choose **New test** in the Doctor workspace. Select **Synthetic Mock Hospital**, enter the demo TC number `00000000001` and date of birth `1990-01-01`, and select **Find or register patient**. AptaSense assigns the patient identifier on the first visit and reuses it on return visits. Previous tests from the selected branch appear after lookup. Select **Create test** to assign the next test ID. In Testing Station, enter the same TC number and birth date and confirm the AptaSense patient identifier shown to the Doctor. To send an order note from the Doctor workspace, select **Share with Testing Station** before saving it. Station notes appear in both workspaces.
+
+The registry demo checks an 11-digit format and matches against records created in AptaSense. It does not query an external identity provider. Use the synthetic TC above. The registry stores keyed digests for matching. Keep the backend `PAGINATION_CURSOR_SECRET` stable across instances and restarts because it also keys the registry digests.
+
+For direct API clients, the [Frontend API handoff](frontend-api-handoff.md) also documents earlier orders that use `SYNTH-0001` and the mock hospital. Both paths use the same station and reader workflow. Register and verify a sample, create and start an attempt with an active demo reader, and submit the sample reading through the [reader API](reader-ingestion.md). Verify identity again if the 15-minute verification window expires before a gated action.
 
 The station reads deliberately omit the patient reference. The order UUID routes the verification request but does not prove patient identity. The mock hospital checks both submitted synthetic identifiers. The API returns no expected identifiers or demographics; an unsuccessful check does not unlock sample or attempt creation.
 

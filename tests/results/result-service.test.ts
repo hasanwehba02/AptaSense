@@ -41,10 +41,12 @@ function repository(): ResultRepository {
 			attempts: [],
 			notes: [],
 		}),
+		listStationNotes: async () => [],
 		addNote: async (input) => ({
 			id: "note-1",
 			authorId: input.actorUserId,
 			text: input.text,
+			kind: input.kind ?? "DOCTOR",
 			createdAt: new Date(0),
 		}),
 		listAudit: async () => [],
@@ -53,6 +55,28 @@ function repository(): ResultRepository {
 }
 
 describe("result authorization", () => {
+	it("allows assigned testing staff to share station notes, without granting results access", async () => {
+		const service = new ResultService(repository());
+		const operator = principal("TEST_OPERATOR");
+		assert.deepEqual(await service.listStationNotes(operator, "order-1"), []);
+		assert.equal(
+			(await service.addStationNote(operator, "order-1", "Simulator restarted"))
+				.kind,
+			"STATION",
+		);
+		await assert.rejects(
+			service.listStationNotes(
+				principal("TEST_OPERATOR", ["source-2"]),
+				"order-1",
+			),
+			OrderWorkflowError,
+		);
+		await assert.rejects(
+			service.addStationNote(principal("DOCTOR"), "order-1", "Denied"),
+			OrderWorkflowError,
+		);
+		await assert.rejects(service.get(operator, "order-1"), OrderWorkflowError);
+	});
 	it("allows doctors to read/note/void and administrators to audit", async () => {
 		const service = new ResultService(repository());
 		await service.get(principal("DOCTOR"), "order-1");

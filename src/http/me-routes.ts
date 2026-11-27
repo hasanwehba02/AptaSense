@@ -39,6 +39,12 @@ function availableWorkspaces(principal: HumanPrincipal): string[] {
 
 export interface MeRouteDependencies {
 	authenticateHuman: HumanAuthentication;
+	listActiveSources?:
+		| ((
+				sourceIds: readonly string[],
+				userId: string,
+		  ) => Promise<{ code: string; name: string }[]>)
+		| undefined;
 }
 
 export async function registerMeRoutes(
@@ -57,7 +63,7 @@ export async function registerMeRoutes(
 					200: {
 						type: "object",
 						additionalProperties: false,
-						required: ["userId", "roles", "workspaces"],
+						required: ["userId", "roles", "workspaces", "orderSources"],
 						properties: {
 							userId: { type: "string", format: "uuid" },
 							roles: {
@@ -68,6 +74,18 @@ export async function registerMeRoutes(
 								},
 							},
 							workspaces: { type: "array", items: workspaceSchema },
+							orderSources: {
+								type: "array",
+								items: {
+									type: "object",
+									additionalProperties: false,
+									required: ["code", "name"],
+									properties: {
+										code: { type: "string" },
+										name: { type: "string" },
+									},
+								},
+							},
 						},
 					},
 					401: errorSchema,
@@ -83,6 +101,12 @@ export async function registerMeRoutes(
 				userId: principal.userId,
 				roles: [...principal.roles].sort(),
 				workspaces: availableWorkspaces(principal),
+				orderSources: hasHumanPermission(principal, "CREATE_ORDER")
+					? ((await dependencies.listActiveSources?.(
+							[...principal.integrationSourceIds],
+							principal.userId,
+						)) ?? [])
+					: [],
 			};
 		},
 	);

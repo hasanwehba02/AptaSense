@@ -53,16 +53,9 @@ export function SignInPage() {
 		<div className="auth-canvas">
 			<main className="auth-surface">
 				<header className="auth-header">
-					<div className="auth-disclaimer-pill" role="note">
-						<span className="badge badge-neutral">Research Platform</span>
-						<span className="auth-disclaimer-text">
-							Synthetic Data · Non-Diagnostic
-						</span>
-					</div>
-					<h1 className="auth-title">Respiratory Virus Platform</h1>
+					<h1 className="auth-title">AptaSense</h1>
 					<p className="auth-subtitle">
-						Sign in to access authorized physician and testing-station research
-						workstations.
+						Sign in to open your Doctor or Testing Station workspace.
 					</p>
 				</header>
 
@@ -119,14 +112,6 @@ export function SignInPage() {
 						</button>
 					</div>
 				</form>
-
-				<footer className="auth-footer">
-					<p className="auth-disclaimer-note">
-						This workstation processes simulated respiratory virus readings for
-						clinical research. Never use synthetic channel interpretations for
-						patient treatment.
-					</p>
-				</footer>
 			</main>
 		</div>
 	);

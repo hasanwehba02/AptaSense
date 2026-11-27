@@ -26,6 +26,9 @@ const errorSchema = {
 	},
 } as const;
 
+const tcNumberSchema = { type: "string", pattern: "^\\d{11}$" } as const;
+const dateOfBirthSchema = { type: "string", format: "date" } as const;
+
 const sampleSchema = {
 	type: "object",
 	additionalProperties: false,
@@ -71,6 +74,8 @@ const orderSchema = {
 	properties: {
 		id: { type: "string", format: "uuid" },
 		integrationSourceId: { type: "string", format: "uuid" },
+		testId: { type: "string" },
+		registeredPatient: { type: "boolean" },
 		integrationSourceCode: { type: "string" },
 		externalPatientId: { type: "string" },
 		externalOrderId: { anyOf: [{ type: "string" }, { type: "null" }] },
@@ -116,6 +121,7 @@ const worklistOrderSchema = {
 	properties: {
 		id: { type: "string", format: "uuid" },
 		integrationSourceCode: { type: "string" },
+		testId: { type: "string" },
 		externalPatientId: { type: "string" },
 		externalOrderId: { anyOf: [{ type: "string" }, { type: "null" }] },
 		priority: { type: "string", enum: ["ROUTINE", "URGENT"] },
@@ -173,7 +179,7 @@ export interface OrderRouteDependencies {
 		| "cancel"
 		| "close"
 	> &
-		Partial<Pick<OrderService, "verifyPatientIdentity">>;
+		Partial<Pick<OrderService, "verifyPatientIdentity" | "resolvePatient">>;
 	patientIdentityVerificationValidityMinutes?: number;
 }
 
@@ -237,10 +243,89 @@ export async function registerOrderRoutes(
 	});
 
 	app.post<{
+		Headers: { authorization: string };
+		Body: { sourceCode: string; tcNumber: string; dateOfBirth: string };
+	}>(
+		"/v1/patients/intake",
+		{
+			schema: {
+				tags: ["orders"],
+				security: [{ humanBearer: [] }],
+				headers: authorizationHeaders,
+				body: {
+					type: "object",
+					additionalProperties: false,
+					required: ["sourceCode", "tcNumber", "dateOfBirth"],
+					properties: {
+						sourceCode: { type: "string", pattern: "^[A-Z][A-Z0-9_]{1,63}$" },
+						tcNumber: tcNumberSchema,
+						dateOfBirth: dateOfBirthSchema,
+					},
+				},
+				response: {
+					200: {
+						type: "object",
+						additionalProperties: false,
+						required: ["patientId", "history"],
+						properties: {
+							patientId: { type: "string" },
+							history: {
+								type: "array",
+								items: {
+									type: "object",
+									additionalProperties: false,
+									required: [
+										"id",
+										"testId",
+										"orderedAt",
+										"status",
+										"latestOutcome",
+									],
+									properties: {
+										id: {
+											anyOf: [
+												{ type: "string", format: "uuid" },
+												{ type: "null" },
+											],
+										},
+										testId: { type: "string" },
+										orderedAt: { type: "string", format: "date-time" },
+										status: { type: "string" },
+										latestOutcome: {
+											anyOf: [{ type: "string" }, { type: "null" }],
+										},
+									},
+								},
+							},
+						},
+					},
+					...protectedResponses,
+				},
+			},
+		},
+		async (request, reply) => {
+			reply.header("cache-control", "private, no-store");
+			const actor = await principal(request, dependencies.authenticateHuman);
+			if (!dependencies.orders.resolvePatient)
+				throw new OrderWorkflowError(
+					503,
+					"REGISTRY_UNAVAILABLE",
+					"Patient registration is unavailable",
+				);
+			return dependencies.orders.resolvePatient({
+				...request.body,
+				principal: actor,
+			});
+		},
+	);
+
+	app.post<{
 		Headers: { authorization: string; "idempotency-key": string };
 		Body: {
 			sourceCode: string;
 			externalPatientId: string;
+			dateOfBirth?: string;
+			tcNumber?: string;
 			externalOrderId?: string;
 			priority?: "ROUTINE" | "URGENT";
 		};
@@ -265,6 +350,8 @@ export async function registerOrderRoutes(
 					properties: {
 						sourceCode: { type: "string", pattern: "^[A-Z][A-Z0-9_]{1,63}$" },
 						externalPatientId: { type: "string", minLength: 1, maxLength: 256 },
+						dateOfBirth: dateOfBirthSchema,
+						tcNumber: tcNumberSchema,
 						externalOrderId: { type: "string", minLength: 1, maxLength: 256 },
 						priority: { type: "string", enum: ["ROUTINE", "URGENT"] },
 					},
@@ -278,6 +365,12 @@ export async function registerOrderRoutes(
 				principal: actor,
 				sourceCode: request.body.sourceCode,
 				externalPatientId: request.body.externalPatientId,
+				...(request.body.tcNumber === undefined
+					? {}
+					: { tcNumber: request.body.tcNumber }),
+				...(request.body.dateOfBirth === undefined
+					? {}
+					: { dateOfBirth: request.body.dateOfBirth }),
 				...(request.body.externalOrderId === undefined
 					? {}
 					: { externalOrderId: request.body.externalOrderId }),
@@ -447,7 +540,7 @@ export async function registerOrderRoutes(
 	app.post<{
 		Params: { orderId: string };
 		Headers: { authorization: string };
-		Body: { patientIdentifier: string; dateOfBirth: string };
+		Body: { patientIdentifier: string; dateOfBirth: string; tcNumber?: string };
 	}>(
 		"/v1/orders/:orderId/patient-identity-verifications",
 		{
@@ -465,10 +558,8 @@ export async function registerOrderRoutes(
 							type: "string",
 							pattern: "^[A-Z0-9-]{1,64}$",
 						},
-						dateOfBirth: {
-							type: "string",
-							pattern: "^\\d{4}-\\d{2}-\\d{2}$",
-						},
+						dateOfBirth: dateOfBirthSchema,
+						tcNumber: tcNumberSchema,
 					},
 				},
 				response: {
@@ -499,6 +590,9 @@ export async function registerOrderRoutes(
 				principal: actor,
 				orderId: request.params.orderId,
 				patientIdentifier: request.body.patientIdentifier,
+				...(request.body.tcNumber === undefined
+					? {}
+					: { tcNumber: request.body.tcNumber }),
 				dateOfBirth: request.body.dateOfBirth,
 				validityMinutes:
 					dependencies.patientIdentityVerificationValidityMinutes ?? 15,

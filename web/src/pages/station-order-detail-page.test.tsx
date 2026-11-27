@@ -50,11 +50,12 @@ function renderPage(detail: unknown = order) {
 	mocks.requestPath.mockImplementation(
 		async (_method: string, path: string) => {
 			if (path === "/v1/station/orders/{orderId}") return detail;
+			if (path === "/v1/station/orders/{orderId}/notes") return [];
 			if (path === "/v1/orders/{orderId}/patient-identity-verifications")
 				return {
 					status: "VERIFIED",
 					verifiedAt: "2026-10-20T10:00:00.000Z",
-					expiresAt: "2026-10-30T10:15:00.000Z",
+					expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
 				};
 		},
 	);
@@ -81,10 +82,10 @@ beforeEach(() => {
 
 it("shows a restricted operational detail and requires verification before disabled sample actions", async () => {
 	renderPage();
-	await screen.findByRole("heading", { name: "Operational order OP-1" });
+	await screen.findByRole("heading", { name: "Testing order" });
 	expect(
 		screen.getByText(
-			"Ask the patient to present both details. Order selection is not identity confirmation.",
+			"Enter the ID and date of birth presented for this sample.",
 		),
 	).toBeInTheDocument();
 	expect(
@@ -96,7 +97,7 @@ it("shows a restricted operational detail and requires verification before disab
 
 it("validates, clears submitted input, displays server expiry, and invalidates operational queries", async () => {
 	const { invalidate, queryClient } = renderPage();
-	await screen.findByRole("heading", { name: "Operational order OP-1" });
+	await screen.findByRole("heading", { name: "Testing order" });
 	const identifier = screen.getByLabelText("Patient-presented identifier");
 	const dob = screen.getByLabelText("Patient-presented date of birth");
 	fireEvent.click(screen.getByRole("button", { name: "Verify identity" }));
@@ -146,7 +147,7 @@ it.each([
 	[409, "IDENTITY_VERIFICATION_REQUIRED", "no longer eligible"],
 ])("shows safe verification failures for %s", async (status, code, message) => {
 	renderPage();
-	await screen.findByRole("heading", { name: "Operational order OP-1" });
+	await screen.findByRole("heading", { name: "Testing order" });
 	mocks.requestPath.mockRejectedValueOnce(
 		new ApiError(status, code, "sensitive backend message"),
 	);
@@ -165,7 +166,7 @@ it.each([
 
 it("uses polling only while the operational order remains active", async () => {
 	const { queryClient } = renderPage();
-	await screen.findByRole("heading", { name: "Operational order OP-1" });
+	await screen.findByRole("heading", { name: "Testing order" });
 	const query = queryClient
 		.getQueryCache()
 		.find({ queryKey: ["station-order", "order-1"] });
@@ -180,7 +181,7 @@ it("uses polling only while the operational order remains active", async () => {
 
 it("registers a sample only after fresh verification and keeps identity input out of rendered data", async () => {
 	renderPage();
-	await screen.findByRole("heading", { name: "Operational order OP-1" });
+	await screen.findByRole("heading", { name: "Testing order" });
 	const register = screen.getByRole("button", { name: "Register sample" });
 	expect(register).toBeDisabled();
 	fireEvent.change(screen.getByLabelText("Patient-presented identifier"), {
@@ -210,7 +211,7 @@ it("registers a sample only after fresh verification and keeps identity input ou
 
 it("relocks follow-up actions when verification has already expired", async () => {
 	renderPage();
-	await screen.findByRole("heading", { name: "Operational order OP-1" });
+	await screen.findByRole("heading", { name: "Testing order" });
 	mocks.requestPath.mockImplementation(
 		async (_method: string, path: string) => {
 			if (path === "/v1/station/orders/{orderId}") return order;
@@ -234,9 +235,7 @@ it("relocks follow-up actions when verification has already expired", async () =
 		screen.getByRole("button", { name: "Register sample" }),
 	).toBeDisabled();
 	expect(
-		screen.getByText(
-			"Verify identity before registering or verifying a sample.",
-		),
+		screen.getByText("Available after identity verification."),
 	).toBeInTheDocument();
 });
 
@@ -326,4 +325,43 @@ it("starts only with a configured local simulator UUID and stops polling at term
 	expect(
 		query.options.refetchInterval({ state: { data: { status: "CANCELLED" } } }),
 	).toBe(false);
+});
+
+it("shares a station note through the station endpoint", async () => {
+	renderPage();
+	await screen.findByRole("heading", { name: "Testing Station notes" });
+	fireEvent.change(screen.getByLabelText("Add a note"), {
+		target: { value: "Simulator restarted before the run." },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+	await waitFor(() =>
+		expect(mocks.requestPath).toHaveBeenCalledWith(
+			"post",
+			"/v1/station/orders/{orderId}/notes",
+			{ orderId: "order-1" },
+			expect.objectContaining({
+				body: JSON.stringify({ text: "Simulator restarted before the run." }),
+			}),
+		),
+	);
+});
+
+it("shows the history of a completed test without asking for verification again", async () => {
+	renderPage({
+		...order,
+		testId: "T-0001",
+		status: "COMPLETED",
+		samples: [{ id: "sample-1", sampleCode: "SAMPLE-1", status: "CONSUMED" }],
+		attempts: [{ id: "attempt-1", attemptNumber: 1, status: "COMPLETED" }],
+	});
+	expect(await screen.findByText("T-0001")).toBeInTheDocument();
+	expect(
+		screen.getByRole("table", { name: "Sample ledger" }),
+	).toHaveTextContent("SAMPLE-1");
+	expect(
+		screen.getByRole("table", { name: "Attempt history" }),
+	).toBeInTheDocument();
+	expect(
+		screen.queryByRole("button", { name: "Verify identity" }),
+	).not.toBeInTheDocument();
 });

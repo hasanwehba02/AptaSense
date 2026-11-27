@@ -4,7 +4,10 @@ import {
 	type AttemptRouteDependencies,
 	registerAttemptRoutes,
 } from "./http/attempt-routes.js";
-import { registerMeRoutes } from "./http/me-routes.js";
+import {
+	type MeRouteDependencies,
+	registerMeRoutes,
+} from "./http/me-routes.js";
 import {
 	type OrderRouteDependencies,
 	registerOrderRoutes,
@@ -36,6 +39,7 @@ const statusSchema = {
 } as const;
 
 export interface AppDependencies extends OrderRouteDependencies {
+	listActiveSources?: MeRouteDependencies["listActiveSources"];
 	patientIdentityVerificationValidityMinutes?: number;
 	attempts?: AttemptRouteDependencies["attempts"];
 	authenticateDevice?: ReaderRouteDependencies["authenticateDevice"];
@@ -105,6 +109,7 @@ export async function buildApp(
 	});
 	await registerMeRoutes(app, {
 		authenticateHuman: options.dependencies.authenticateHuman,
+		listActiveSources: options.dependencies.listActiveSources,
 	});
 	if (options.dependencies.station) {
 		await registerStationRoutes(app, {

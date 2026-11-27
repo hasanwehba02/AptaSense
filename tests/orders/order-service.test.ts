@@ -49,6 +49,23 @@ const orderInput = {
 };
 
 describe("order workflow", () => {
+	it("checks the supplied date of birth before creating or replaying an order", async () => {
+		const repository = new MemoryOrderRepository();
+		const orders = service(repository);
+		const wrong = { ...orderInput, dateOfBirth: "1990-01-02" };
+		const mismatch = (error: unknown) =>
+			error instanceof OrderWorkflowError &&
+			error.code === "PATIENT_IDENTITY_MISMATCH";
+		await assert.rejects(orders.create(wrong), mismatch);
+		assert.equal(repository.orders.size, 0);
+		const first = await orders.create({
+			...orderInput,
+			dateOfBirth: "1990-01-01",
+		});
+		assert.ok(first.order.id);
+		await assert.rejects(orders.create(wrong), mismatch);
+		assert.equal(repository.orders.size, 1);
+	});
 	it("deduplicates concurrent identical requests and rejects changed reuse", async () => {
 		const repository = new MemoryOrderRepository();
 		const orders = service(repository);

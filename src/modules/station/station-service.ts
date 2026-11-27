@@ -7,6 +7,7 @@ import {
 	type WorklistCursorPosition,
 } from "../orders/order-worklist-cursor.js";
 import {
+	ORDER_STATUSES,
 	OrderWorkflowError,
 	type OrderStatus,
 	type SampleRecord,
@@ -49,6 +50,8 @@ export interface StationAttempt {
 
 export interface StationOrderSummary {
 	id: string;
+	testId?: string;
+	registeredPatient?: boolean;
 	integrationSourceCode: string;
 	externalOrderId: string | null;
 	priority: "ROUTINE" | "URGENT";
@@ -111,7 +114,7 @@ export class StationService {
 		principal: HumanPrincipal,
 		input: {
 			sourceCode?: string;
-			status?: OrderStatus;
+			status?: OrderStatus | "ALL";
 			orderedFrom?: Date;
 			orderedBefore?: Date;
 			limit: number;
@@ -150,7 +153,12 @@ export class StationService {
 		const rows = await this.repository.listOrders({
 			integrationSourceIds: [...principal.integrationSourceIds],
 			sourceCode: filters.sourceCode,
-			statuses: input.status ? [input.status] : DEFAULT_STATUSES,
+			statuses:
+				input.status === "ALL"
+					? ORDER_STATUSES
+					: input.status
+						? [input.status]
+						: DEFAULT_STATUSES,
 			orderedFrom: input.orderedFrom ?? null,
 			orderedBefore: input.orderedBefore ?? null,
 			after,

@@ -42,6 +42,8 @@ describe("authenticated workspace API", () => {
 			dependencies: {
 				checkDatabase: async () => undefined,
 				authenticateHuman: authentication,
+				listActiveSources: async (ids) =>
+					ids.map((id) => ({ code: id, name: "Assigned branch" })),
 				orders: {
 					create: async () => {
 						throw new Error("not used");
@@ -85,6 +87,12 @@ describe("authenticated workspace API", () => {
 			assert.equal(response.statusCode, 200);
 			assert.equal(response.headers["cache-control"], "private, no-store");
 			assert.deepEqual(response.json().workspaces, expected);
+			assert.deepEqual(
+				response.json().orderSources,
+				token === "operator"
+					? []
+					: [{ code: "source-1", name: "Assigned branch" }],
+			);
 		}
 	});
 

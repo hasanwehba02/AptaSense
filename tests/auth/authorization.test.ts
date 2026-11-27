@@ -31,6 +31,7 @@ const scopedMatrix: Record<HumanRole, HumanPermission[]> = {
 	],
 	TEST_OPERATOR: ["MANAGE_SAMPLE", "MANAGE_ATTEMPT"],
 	ADMIN: [
+		"CREATE_ORDER",
 		"CANCEL_ORDER",
 		"CLOSE_ORDER",
 		"READ_ORDER_WORKLIST",

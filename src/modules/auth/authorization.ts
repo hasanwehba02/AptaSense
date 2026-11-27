@@ -21,7 +21,7 @@ export const HUMAN_PERMISSIONS = [
 export type HumanPermission = (typeof HUMAN_PERMISSIONS)[number];
 
 const ALLOWED_ROLES: Record<HumanPermission, ReadonlySet<HumanRole>> = {
-	CREATE_ORDER: new Set(["DOCTOR"]),
+	CREATE_ORDER: new Set(["DOCTOR", "ADMIN"]),
 	CANCEL_ORDER: new Set(["DOCTOR", "ADMIN"]),
 	CLOSE_ORDER: new Set(["DOCTOR", "ADMIN"]),
 	READ_ORDER_WORKLIST: new Set(["DOCTOR", "ADMIN"]),

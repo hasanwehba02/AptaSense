@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import {
 	canAccessOrder,
 	canHuman,
@@ -13,14 +13,16 @@ import {
 	type WorklistCursorPosition,
 } from "./order-worklist-cursor.js";
 
-export type OrderStatus =
-	| "REQUESTED"
-	| "IN_PROGRESS"
-	| "COMPLETED"
-	| "PARTIAL"
-	| "FAILED"
-	| "CANCELLED"
-	| "CLOSED";
+export const ORDER_STATUSES = [
+	"REQUESTED",
+	"IN_PROGRESS",
+	"COMPLETED",
+	"PARTIAL",
+	"FAILED",
+	"CANCELLED",
+	"CLOSED",
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export type SampleStatus =
 	| "REGISTERED"
@@ -56,6 +58,8 @@ export interface PatientIdentityVerificationRecord {
 
 export interface OrderRecord {
 	id: string;
+	testId?: string;
+	registeredPatient?: boolean;
 	integrationSourceId: string;
 	integrationSourceCode: string;
 	orderedByUserId: string | null;
@@ -74,6 +78,7 @@ export type ResultAvailability = "NONE" | "CURRENT" | "HISTORICAL_ONLY";
 
 export interface OrderWorklistSummary {
 	id: string;
+	testId?: string;
 	integrationSourceCode: string;
 	externalPatientId: string;
 	externalOrderId: string | null;
@@ -108,6 +113,21 @@ export interface CreateOrderPersistenceInput {
 }
 
 export interface OrderRepository {
+	hasRegisteredPatient?(sourceId: string, patientId: string): Promise<boolean>;
+	matchPatient?(
+		sourceId: string,
+		lookupKey: string,
+	): Promise<{ patientId: string; checkKey: string } | null>;
+	registerPatient?(
+		sourceId: string,
+		lookupKey: string,
+		checkKey: string,
+	): Promise<{ patientId: string; checkKey: string }>;
+	patientHistory?(
+		sourceId: string,
+		patientId: string,
+		ownerId: string | null,
+	): Promise<PatientHistoryEntry[]>;
 	findSourceByCode(sourceCode: string): Promise<IntegrationSourceRecord | null>;
 	findSubmission(
 		integrationSourceId: string,
@@ -176,10 +196,22 @@ export interface CreateOrderInput {
 	principal: HumanPrincipal;
 	sourceCode: string;
 	externalPatientId: string;
+	dateOfBirth?: string;
+	tcNumber?: string;
 	externalOrderId?: string;
 	priority: "ROUTINE" | "URGENT";
 	idempotencyKey: string;
 }
+
+export interface PatientHistoryEntry {
+	id: string | null;
+	testId: string;
+	orderedAt: Date;
+	status: OrderStatus;
+	latestOutcome: OrderRecord["latestOutcome"];
+}
+
+export const formatTestId = (number: string) => `T-${number.padStart(4, "0")}`;
 
 function requestHash(
 	input: Omit<CreateOrderInput, "principal" | "idempotencyKey">,
@@ -203,9 +235,76 @@ export class OrderService {
 	constructor(
 		private readonly orders: OrderRepository,
 		private readonly hospitals: HospitalPatientDirectories,
-		cursorSecret: string,
+		private readonly cursorSecret: string,
 	) {
 		this.worklistCursor = new OrderWorklistCursor(cursorSecret);
+	}
+
+	private registryKeys(tcNumber: string, dateOfBirth: string) {
+		const digest = (value: string) =>
+			createHmac("sha256", this.cursorSecret).update(value).digest("hex");
+		const identity = `aptasense:registry:v1:${tcNumber}`;
+		return {
+			lookupKey: digest(`${identity}:lookup`),
+			checkKey: digest(`${identity}:birth:${dateOfBirth}`),
+		};
+	}
+
+	async resolvePatient(input: {
+		principal: HumanPrincipal;
+		sourceCode: string;
+		tcNumber: string;
+		dateOfBirth: string;
+	}) {
+		const source = await this.sourceFor(
+			input.principal,
+			input.sourceCode,
+			"CREATE_ORDER",
+		);
+		const { lookupKey, checkKey } = this.registryKeys(
+			input.tcNumber,
+			input.dateOfBirth,
+		);
+		if (
+			!this.orders.registerPatient ||
+			!this.orders.matchPatient ||
+			!this.orders.patientHistory
+		)
+			throw new OrderWorkflowError(
+				503,
+				"REGISTRY_UNAVAILABLE",
+				"Patient registration is unavailable",
+			);
+		const existing = await this.orders.matchPatient(source.id, lookupKey);
+		const patient =
+			existing ??
+			(await this.orders.registerPatient(source.id, lookupKey, checkKey));
+		if (patient.checkKey !== checkKey) throw this.patientMismatch();
+		const history = await this.orders.patientHistory(
+			source.id,
+			patient.patientId,
+			input.principal.roles.has("ADMIN") ? null : input.principal.userId,
+		);
+		return { patientId: patient.patientId, history };
+	}
+
+	private patientMismatch() {
+		return new OrderWorkflowError(
+			422,
+			"PATIENT_IDENTITY_MISMATCH",
+			"The supplied identity details do not match the patient record",
+		);
+	}
+
+	private async matchesRegisteredPatient(
+		sourceId: string,
+		tcNumber: string,
+		birthDate: string,
+		patientId: string,
+	): Promise<boolean> {
+		const { lookupKey, checkKey } = this.registryKeys(tcNumber, birthDate);
+		const patient = await this.orders.matchPatient?.(sourceId, lookupKey);
+		return patient?.patientId === patientId && patient.checkKey === checkKey;
 	}
 
 	private async sourceFor(
@@ -253,6 +352,27 @@ export class OrderService {
 			"CREATE_ORDER",
 		);
 		const hash = requestHash(input);
+		if (input.tcNumber !== undefined) {
+			if (
+				!input.dateOfBirth ||
+				!(await this.matchesRegisteredPatient(
+					source.id,
+					input.tcNumber,
+					input.dateOfBirth,
+					input.externalPatientId,
+				))
+			)
+				throw this.patientMismatch();
+			return this.persistOrder(input, source, hash);
+		}
+		if (
+			/^P-\d{4,}$/.test(input.externalPatientId) &&
+			(await this.orders.hasRegisteredPatient?.(
+				source.id,
+				input.externalPatientId,
+			))
+		)
+			throw this.patientMismatch();
 		const previous = await this.orders.findSubmission(
 			source.id,
 			input.principal.userId,
@@ -266,7 +386,8 @@ export class OrderService {
 					"Idempotency key was already used for another request",
 				);
 			}
-			return { order: previous.order, replayed: true };
+			if (input.dateOfBirth === undefined)
+				return { order: previous.order, replayed: true };
 		}
 		const hospital = this.hospitals.forSource(source.code);
 		if (!hospital) {
@@ -319,7 +440,26 @@ export class OrderService {
 				"Hospital response does not match the patient reference",
 			);
 		}
+		if (
+			input.dateOfBirth !== undefined &&
+			verification.patient.dateOfBirth !== input.dateOfBirth
+		) {
+			throw new OrderWorkflowError(
+				422,
+				"PATIENT_IDENTITY_MISMATCH",
+				"The patient details do not match the hospital record",
+			);
+		}
+		if (previous) return { order: previous.order, replayed: true };
 
+		return this.persistOrder(input, source, hash);
+	}
+
+	private persistOrder(
+		input: CreateOrderInput,
+		source: IntegrationSourceRecord,
+		hash: string,
+	) {
 		return this.orders.createOrder({
 			source,
 			externalPatientId: input.externalPatientId,
@@ -461,6 +601,7 @@ export class OrderService {
 		principal: HumanPrincipal;
 		orderId: string;
 		patientIdentifier: string;
+		tcNumber?: string;
 		dateOfBirth: string;
 		validityMinutes: number;
 	}): Promise<PatientIdentityVerificationRecord> {
@@ -468,6 +609,25 @@ export class OrderService {
 			input.principal,
 			input.orderId,
 		);
+		if (order.registeredPatient) {
+			const matched =
+				input.tcNumber &&
+				input.patientIdentifier === order.externalPatientId &&
+				(await this.matchesRegisteredPatient(
+					order.integrationSourceId,
+					input.tcNumber,
+					input.dateOfBirth,
+					order.externalPatientId,
+				));
+			return this.orders.verifyPatientIdentity({
+				orderId: order.id,
+				expectedSourceId: order.integrationSourceId,
+				expectedPatientExternalId: order.externalPatientId,
+				actorUserId: input.principal.userId,
+				outcome: matched ? "VERIFIED" : "MISMATCH",
+				validityMinutes: input.validityMinutes,
+			});
+		}
 		const hospital = this.hospitals.forSource(order.integrationSourceCode);
 		if (!hospital) {
 			throw new OrderWorkflowError(

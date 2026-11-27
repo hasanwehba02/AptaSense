@@ -35,12 +35,13 @@ const database = createPostgresDependency(
 		poolMax: environment.databasePoolMax,
 	},
 );
+const humanIdentities = new PostgresHumanIdentityRepository(database.pool);
 const humanAuthenticator = new HumanAuthenticator(
 	createSupabaseTokenVerifier({
 		issuer: environment.supabaseAuthIssuer,
 		audience: environment.supabaseAuthAudience,
 	}),
-	new PostgresHumanIdentityRepository(database.pool),
+	humanIdentities,
 );
 const orderService = new OrderService(
 	new PostgresOrderRepository(database.pool),
@@ -80,6 +81,8 @@ const app = await buildApp({
 	dependencies: {
 		checkDatabase: database.check,
 		authenticateHuman: humanAuthenticator,
+		listActiveSources: (sourceIds, userId) =>
+			humanIdentities.listActiveSources(sourceIds, userId),
 		orders: orderService,
 		patientIdentityVerificationValidityMinutes:
 			environment.patientIdentityVerificationValidityMinutes,

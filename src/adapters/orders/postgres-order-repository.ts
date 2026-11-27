@@ -9,6 +9,8 @@ import {
 	type OrderWorklistQuery,
 	type OrderWorklistSummary,
 	type PatientIdentityVerificationRecord,
+	type PatientHistoryEntry,
+	formatTestId,
 	type SampleRecord,
 	type SampleStatus,
 } from "../../modules/orders/order-service.js";
@@ -17,6 +19,8 @@ type Queryable = Pick<Pool, "query"> | Pick<PoolClient, "query">;
 
 interface OrderRow {
 	id: string;
+	test_number: string;
+	registered_patient: boolean;
 	integration_source_id: string;
 	integration_source_code: string;
 	ordered_by_user_id: string | null;
@@ -32,6 +36,7 @@ interface OrderRow {
 
 interface OrderWorklistRow {
 	id: string;
+	test_number: string;
 	integration_source_code: string;
 	external_patient_id: string;
 	external_order_id: string | null;
@@ -109,6 +114,8 @@ async function queryOrder(
 	const result = await client.query<OrderRow>(
 		`select
 		   test_order.id,
+		   test_order.test_number::text,
+		   patient_reference.registered_patient_id is not null as registered_patient,
 		   test_order.integration_source_id,
 		   integration_source.source_code as integration_source_code,
 		   test_order.ordered_by_user_id,
@@ -139,6 +146,8 @@ async function queryOrder(
 	);
 	return {
 		id: row.id,
+		testId: formatTestId(row.test_number),
+		registeredPatient: row.registered_patient,
 		integrationSourceId: row.integration_source_id,
 		integrationSourceCode: row.integration_source_code,
 		orderedByUserId: row.ordered_by_user_id,
@@ -214,6 +223,91 @@ async function requireCurrentIdentityVerification(
 
 export class PostgresOrderRepository implements OrderRepository {
 	constructor(private readonly pool: Pool) {}
+
+	async hasRegisteredPatient(
+		sourceId: string,
+		patientId: string,
+	): Promise<boolean> {
+		const { rows } = await this.pool.query<{ found: boolean }>(
+			`select exists (select 1 from respiratory.patient_reference
+			 where integration_source_id = $1 and external_patient_id = $2 and registered_patient_id is not null) as found`,
+			[sourceId, patientId],
+		);
+		return rows[0]?.found ?? false;
+	}
+
+	async matchPatient(sourceId: string, lookupKey: string) {
+		const { rows } = await this.pool.query<{
+			patientId: string;
+			checkKey: string;
+		}>(
+			`select ref.external_patient_id as "patientId", patient.identity_check_key as "checkKey"
+			 from respiratory.patient_reference ref join respiratory.registered_patient patient on patient.id = ref.registered_patient_id
+			 where ref.integration_source_id = $1 and patient.tc_lookup_key = $2`,
+			[sourceId, lookupKey],
+		);
+		return rows[0] ?? null;
+	}
+
+	async registerPatient(sourceId: string, lookupKey: string, checkKey: string) {
+		const client = await this.pool.connect();
+		try {
+			await client.query("begin");
+			await client.query(
+				`insert into respiratory.registered_patient (tc_lookup_key, identity_check_key)
+				 values ($1, $2) on conflict (tc_lookup_key) do nothing`,
+				[lookupKey, checkKey],
+			);
+			const { rows } = await client.query<{
+				id: string;
+				patient_number: string;
+				checkKey: string;
+			}>(
+				`select id, patient_number::text, identity_check_key as "checkKey"
+				 from respiratory.registered_patient where tc_lookup_key = $1`,
+				[lookupKey],
+			);
+			const patient = rows[0];
+			if (!patient) throw new Error("Missing registered patient");
+			const patientId = `P-${patient.patient_number.padStart(4, "0")}`;
+			if (patient.checkKey === checkKey) {
+				await client.query(
+					`insert into respiratory.patient_reference (integration_source_id, external_patient_id, registered_patient_id)
+					 values ($1, $2, $3) on conflict (integration_source_id, registered_patient_id) do nothing`,
+					[sourceId, patientId, patient.id],
+				);
+			}
+			await client.query("commit");
+			return { patientId, checkKey: patient.checkKey };
+		} catch (error) {
+			await client.query("rollback");
+			throw error;
+		} finally {
+			client.release();
+		}
+	}
+
+	async patientHistory(
+		sourceId: string,
+		patientId: string,
+		ownerId: string | null,
+	): Promise<PatientHistoryEntry[]> {
+		const { rows } = await this.pool.query<
+			Omit<PatientHistoryEntry, "testId"> & { test_number: string }
+		>(
+			`select case when $3::uuid is null or o.ordered_by_user_id = $3 then o.id end as id,
+			 o.test_number::text, o.status, o.ordered_at as "orderedAt",
+			 case when $3::uuid is null or o.ordered_by_user_id = $3 then o.latest_outcome end as "latestOutcome"
+			 from respiratory.test_order o join respiratory.patient_reference p on p.id = o.patient_reference_id
+			 where o.integration_source_id = $1 and p.external_patient_id = $2
+			 order by o.ordered_at desc, o.id desc limit 25`,
+			[sourceId, patientId, ownerId],
+		);
+		return rows.map(({ test_number, ...order }) => ({
+			...order,
+			testId: formatTestId(test_number),
+		}));
+	}
 
 	async findSourceByCode(
 		sourceCode: string,
@@ -380,6 +474,7 @@ export class PostgresOrderRepository implements OrderRepository {
 	async listOrders(input: OrderWorklistQuery): Promise<OrderWorklistSummary[]> {
 		const result = await this.pool.query<OrderWorklistRow>(
 			`select test_order.id,
+			        test_order.test_number::text,
 			        integration_source.source_code as integration_source_code,
 			        patient_reference.external_patient_id,
 			        test_order.external_order_id,
@@ -428,6 +523,7 @@ export class PostgresOrderRepository implements OrderRepository {
 		);
 		return result.rows.map((row) => ({
 			id: row.id,
+			testId: formatTestId(row.test_number),
 			integrationSourceCode: row.integration_source_code,
 			externalPatientId: row.external_patient_id,
 			externalOrderId: row.external_order_id,

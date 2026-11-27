@@ -3,7 +3,13 @@ import {
 	QueryClientProvider,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import React from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -166,9 +172,40 @@ function renderDetail({
 
 beforeEach(() => mocks.requestPath.mockReset());
 
+it("puts notes next to activity for a cancelled test and hides retry", async () => {
+	renderDetail({
+		status: "CANCELLED",
+		resultsResponse: { ...partialResults, warnings: [], currentRunId: null },
+	});
+	await screen.findByText("No result was issued for this cancelled test.");
+	expect(
+		screen.getByRole("heading", { name: "Order notes" }),
+	).toBeInTheDocument();
+	expect(
+		screen.getByRole("heading", { name: "Test activity" }),
+	).toBeInTheDocument();
+	expect(screen.queryByText("Retry sample")).not.toBeInTheDocument();
+});
+
 it("shows eight returned targets, independent positives, validity, and run history", async () => {
 	renderDetail();
 	await screen.findByText("Panel summary: Multiple targets detected");
+	expect(
+		within(
+			screen.getByRole("region", { name: "Respiratory panel results" }),
+		).getAllByRole("row"),
+	).toHaveLength(9);
+	const mainHeadings = screen
+		.getAllByRole("heading", { level: 2 })
+		.map((heading) => heading.textContent);
+	expect(mainHeadings.slice(0, 2)).toEqual([
+		"Respiratory panel results",
+		"Order notes",
+	]);
+	const history = screen.getByText("Previous runs");
+	expect(history.closest("details")).not.toHaveAttribute("open");
+	fireEvent.click(history);
+	expect(history.closest("details")).toHaveAttribute("open");
 	expect(screen.getAllByRole("row")).toHaveLength(11);
 	expect(screen.getAllByRole("cell", { name: "POSITIVE" })).toHaveLength(3);
 	expect(screen.getByText("INVALID")).toBeInTheDocument();
@@ -184,10 +221,8 @@ it("shows eight returned targets, independent positives, validity, and run histo
 
 it("shows partial data and gives failed runs no invented target outcomes", async () => {
 	renderDetail({ resultsResponse: partialResults, status: "FAILED" });
-	await screen.findByText("No finalized processing runs are available.");
-	expect(
-		screen.getByText("Panel summary: No finalized panel summary"),
-	).toBeInTheDocument();
+	await screen.findByText("The test ended without a current result.");
+	expect(screen.queryByText(/Panel summary:/)).not.toBeInTheDocument();
 	expect(
 		screen.getByRole("region", { name: "Result warnings" }),
 	).toBeInTheDocument();
@@ -233,18 +268,23 @@ it("renders safe authorization and API failure states", async () => {
 });
 
 it("invalidates order result caches after actions and notes", async () => {
-	const { invalidate } = renderDetail();
+	const { invalidate } = renderDetail({ status: "IN_PROGRESS" });
 	await screen.findByText("Panel summary: Multiple targets detected");
 	fireEvent.change(screen.getByLabelText("Add a note"), {
 		target: { value: "reviewed" },
 	});
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Share with Testing Station" }),
+	);
 	fireEvent.click(screen.getByRole("button", { name: "Add note" }));
 	await waitFor(() =>
 		expect(mocks.requestPath).toHaveBeenCalledWith(
 			"post",
 			"/v1/orders/{orderId}/notes",
 			expect.anything(),
-			expect.objectContaining({ body: JSON.stringify({ text: "reviewed" }) }),
+			expect.objectContaining({
+				body: JSON.stringify({ text: "reviewed", shareWithStation: true }),
+			}),
 		),
 	);
 	await waitFor(() =>
@@ -252,6 +292,7 @@ it("invalidates order result caches after actions and notes", async () => {
 			queryKey: ["doctor-order-results", "order-1"],
 		}),
 	);
+	fireEvent.click(screen.getByText("Order actions"));
 	fireEvent.change(screen.getByLabelText("Cancel order reason"), {
 		target: { value: "duplicate" },
 	});

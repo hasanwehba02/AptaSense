@@ -1,4 +1,4 @@
-# Respiratory Virus Detection Platform
+# AptaSense
 
 A research and teaching prototype for a synthetic eight-target respiratory-virus testing workflow. It provides role-aware order management, a source-scoped testing station, simulated reader ingestion, deterministic result processing, and an authenticated web interface.
 
@@ -12,8 +12,8 @@ Laboratory-style workflows need clear handoffs between clinicians, operators, de
 
 | Role | Implemented capabilities |
 | --- | --- |
-| Admin | Source-scoped access to orders and station data; audit access; device management; processing approval, reprocessing, and result voiding where authorized. |
-| Doctor | Create orders; see only orders they created within assigned sources; view their order details, attempts, and results; add notes; cancel, close, retry, reprocess, or void only their own authorized orders. |
+| Admin | Create and review orders within assigned sources; access Testing Station; audit access; device management; processing approval, reprocessing, and result voiding where authorized. |
+| Doctor | Register or find a patient; see test history within the selected branch; open details and results for their own tests; share handoff notes with Testing Station; cancel, close, retry, reprocess, or void only their own authorized orders. |
 | Test Operator | View and process all eligible orders in assigned sources; verify synthetic patient identity; register and verify samples; create, start, fail, or cancel attempts. |
 
 Reader devices authenticate separately and submit simulated channel readings. They do not have human-user permissions.
@@ -39,24 +39,35 @@ The API is the authorization boundary. Application tables live in the private `r
 
 ## End-to-end workflow
 
-1. A Doctor creates a respiratory panel order for a synthetic patient in an assigned integration source.
-2. A Test Operator sees the order in the source-scoped station queue.
-3. The operator verifies synthetic patient identity, registers a sample, and verifies it.
-4. The operator creates and starts an attempt on an active simulator device.
-5. A device credential submits an eight-channel synthetic reader payload.
-6. The platform records normalized readings, produces deterministic simulated results, and preserves run history.
-7. The Doctor reviews only results for orders they created. Authorized Admins retain assigned-source oversight.
+1. In the Doctor workspace, choose **New test** and select **Synthetic Mock Hospital**. For the demo, use TC `00000000001` and birth date `1990-01-01`.
+2. Select **Find or register patient**. AptaSense assigns an identifier on the first visit and displays the existing identifier and branch test history on return visits. **Create test** assigns the next test ID, such as `T-0004`.
+3. Open the test from **Station queue**. Verify the TC number, birth date, and AptaSense patient identifier, then register and verify the sample. The queue shows completed tests by default and offers an **Active queue** filter.
+4. Create and start an attempt on the configured demo reader. Follow the [demo runbook](docs/demo.md) for the reader submission and result review.
+5. Open the result in the Doctor workspace. The latest panel appears first, with notes and test activity below. To send a note to the operator, select **Share with Testing Station** before saving it.
+
+An Admin can use **Switch workspace** to demonstrate both workflows. Doctors can open test details and results for their own authorized orders. Admins can open them across their assigned sources.
 
 ## Getting started
+
+For an already configured Supabase Cloud demo, run the following from the repository root and open [AptaSense](http://localhost:5173).
+
+```bash
+corepack pnpm install --frozen-lockfile
+corepack pnpm dev:cloud
+```
+
+First-time setup is covered below. Press `Ctrl+C` in the launcher terminal to stop all three services.
 
 ### Prerequisites
 
 - Node.js 22.12+ and Corepack
-- pnpm 10+
+- The pnpm version pinned in `package.json`, selected by Corepack
 - Docker Desktop only for optional local Supabase and mock-hospital database workflows
 - PostgreSQL 16+ only when using an external local test database for integration tests
 
 ### Install and configure
+
+On a fresh checkout, create the local configuration files from the templates.
 
 ```bash
 corepack pnpm install --frozen-lockfile
@@ -74,7 +85,7 @@ Replace template placeholders only in ignored local `.env` files. Never commit c
 | `web/.env.cloud.local` | Ignored Cloud Auth URL and publishable key; loaded only by Vite `--mode cloud` |
 | `mock-hospital/.env` | Memory/PostgreSQL mode, optional isolated database URL, host, and port |
 
-`PAGINATION_CURSOR_SECRET` must be at least 32 bytes. Use only loopback URLs and disposable local credentials during development.
+`PAGINATION_CURSOR_SECRET` must be at least 32 bytes. Keep it stable for the database because it also keys patient-registry matching.
 
 `DATABASE_SSL_MODE` accepts `disable`, `require`, or `verify-full`. Non-loopback database hosts require `verify-full`; `disable` and `require` are rejected for them. Loopback Docker profiles keep the non-TLS default. TLS modes verify the certificate chain and database hostname using the URL host as the SNI server name. `DATABASE_URL` must not contain SSL query parameters such as `sslmode`; application configuration is authoritative. `DATABASE_POOL_MAX` accepts 1–5 and defaults to 5.
 
@@ -121,7 +132,10 @@ The API defaults to `http://127.0.0.1:3000`; its health and readiness endpoints 
 
 ### Docker-free Supabase Cloud development
 
-Keep the Cloud backend connection and CA PEM outside Git. Set `DATABASE_URL` to the dedicated session-pooler login, `DATABASE_SSL_MODE=verify-full`, `DATABASE_POOL_MAX=1`, `SUPABASE_AUTH_ISSUER=https://<project-ref>.supabase.co/auth/v1`, and export `NODE_EXTRA_CA_CERTS` to the Dashboard-downloaded CA PEM. Create ignored `web/.env.cloud.local` with the Cloud URL and its **publishable** key only; never place a database URL, device key, secret key, or service-role key in Vite configuration.
+1. Apply the ordered files in `supabase/migrations/` to your development database, including `20261127090000_add_patient_registry_and_test_numbers.sql`. It numbers existing tests and makes IDs automatic for new tests. Use the [Cloud migration guide](docs/plans/SUPABASE_CLOUD_MIGRATION.md) for a first-time Cloud database setup.
+2. Put `DATABASE_URL` for the dedicated session-pooler login, `DATABASE_SSL_MODE=verify-full`, `DATABASE_POOL_MAX=1`, and `SUPABASE_AUTH_ISSUER=https://<project-ref>.supabase.co/auth/v1` in the protected Cloud profile described below. Put the Supabase CA PEM beside it.
+3. Create ignored `web/.env.cloud.local` with `VITE_SUPABASE_URL`, the corresponding `VITE_SUPABASE_PUBLISHABLE_KEY`, and `VITE_API_BASE_URL=http://127.0.0.1:3000`. Set `VITE_LOCAL_SIMULATOR_DEVICE_ID` if you have an active demo reader configured. Keep database credentials and service keys server-side.
+4. Create or invite a demo user in Supabase Auth and confirm their email. Map their Auth UUID to an active AptaSense account with a role and access to `MOCK_HOSPITAL_DEMO`. Use the [Cloud account procedure](docs/agent-handoff.md#synthetic-cloud-auth-provisioning-plan--ready-for-separate-approval). The local provisioning CLI is for local Supabase only.
 
 Run the complete Docker-free environment with:
 
@@ -171,7 +185,8 @@ Additional useful commands: `corepack pnpm openapi:export`, `corepack pnpm docs:
 - Order, sample, attempt, device, reader-ingestion, processing, result, note, audit, and timeout workflows
 - Local Supabase Auth integration and guarded synthetic identity provisioning
 - Doctor creator-only order isolation, including list filters, pagination, direct lookup, results, mutations, legacy-owner handling, and idempotency-key isolation
-- Source-scoped Testing Station queue and actions
+- Patient registration and lookup, branch-scoped test history, and sequential test IDs
+- Source-scoped Testing Station queue with completed-test history and shared handoff notes
 - React Doctor and Testing Station routes, authenticated workspaces, and responsive styling
 - Local browser acceptance for sign-in, Doctor, and Testing Station flows at desktop and tablet widths
 
@@ -179,6 +194,8 @@ Additional useful commands: `corepack pnpm openapi:export`, `corepack pnpm docs:
 
 - PostgreSQL integration suite: 37 passed, 0 failed against local Supabase PostgreSQL after applying migrations.
 - Frontend typecheck, lint, tests, and production build pass; sign-in, Doctor, and Testing Station flows were reviewed at desktop and tablet widths.
+
+See the [AptaSense improvement plan](docs/plans/DEMO_READINESS.md) for the demo and project backlog.
 
 ### Planned or explicitly out of scope
 
@@ -201,8 +218,8 @@ scripts/             OpenAPI export and local identity provisioning
 ## Development notes
 
 - `supabase/migrations/` is the schema source of truth. Apply migrations in filename order.
-- The only configured demo source is `MOCK_HOSPITAL_DEMO`; valid synthetic patient IDs are `SYNTH-0001`, `SYNTH-0002`, and `SYNTH-0003`.
-- The mock hospital owns synthetic demographics and runs separately from the platform database. The platform stores operational references, not patient demographics.
+- The configured demo source is `MOCK_HOSPITAL_DEMO`. Use the TC and birth date above for new tests. The existing `SYNTH-0001` through `SYNTH-0003` fixtures support legacy demo orders.
+- The registry checks identity details against AptaSense records. It stores keyed digests for matching and uses no external identity lookup.
 - Reader payloads use eight fixed target codes and synthetic numeric values from 0 to 100. Processing outputs are deterministic simulation results, not clinical measurements.
 - Run database tests only against local, isolated test data. Some concurrency tests write synthetic fixtures; never target a hosted or production database.
 

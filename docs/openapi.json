@@ -198,6 +198,301 @@
     }
   },
   "paths": {
+    "/v1/patients/intake": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sourceCode",
+                  "tcNumber",
+                  "dateOfBirth"
+                ],
+                "properties": {
+                  "sourceCode": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                  },
+                  "tcNumber": {
+                    "type": "string",
+                    "pattern": "^\\d{11}$"
+                  },
+                  "dateOfBirth": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "humanBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "patientId",
+                    "history"
+                  ],
+                  "properties": {
+                    "patientId": {
+                      "type": "string"
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "testId",
+                          "orderedAt",
+                          "status",
+                          "latestOutcome"
+                        ],
+                        "properties": {
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "testId": {
+                            "type": "string"
+                          },
+                          "orderedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "latestOutcome": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orders": {
       "post": {
         "tags": [
@@ -223,6 +518,14 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256
+                  },
+                  "dateOfBirth": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "tcNumber": {
+                    "type": "string",
+                    "pattern": "^\\d{11}$"
                   },
                   "externalOrderId": {
                     "type": "string",
@@ -288,6 +591,12 @@
                     "integrationSourceId": {
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "testId": {
+                      "type": "string"
+                    },
+                    "registeredPatient": {
+                      "type": "boolean"
                     },
                     "integrationSourceCode": {
                       "type": "string"
@@ -426,6 +735,12 @@
                     "integrationSourceId": {
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "testId": {
+                      "type": "string"
+                    },
+                    "registeredPatient": {
+                      "type": "boolean"
                     },
                     "integrationSourceCode": {
                       "type": "string"
@@ -837,6 +1152,9 @@
                           "integrationSourceCode": {
                             "type": "string"
                           },
+                          "testId": {
+                            "type": "string"
+                          },
                           "externalPatientId": {
                             "type": "string"
                           },
@@ -1160,6 +1478,12 @@
                     "integrationSourceId": {
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "testId": {
+                      "type": "string"
+                    },
+                    "registeredPatient": {
+                      "type": "boolean"
                     },
                     "integrationSourceCode": {
                       "type": "string"
@@ -2045,7 +2369,11 @@
                   },
                   "dateOfBirth": {
                     "type": "string",
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    "format": "date"
+                  },
+                  "tcNumber": {
+                    "type": "string",
+                    "pattern": "^\\d{11}$"
                   }
                 }
               }
@@ -2360,6 +2688,12 @@
                     "integrationSourceId": {
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "testId": {
+                      "type": "string"
+                    },
+                    "registeredPatient": {
+                      "type": "boolean"
                     },
                     "integrationSourceCode": {
                       "type": "string"
@@ -2729,6 +3063,12 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "testId": {
+                      "type": "string"
+                    },
+                    "registeredPatient": {
+                      "type": "boolean"
+                    },
                     "integrationSourceCode": {
                       "type": "string"
                     },
@@ -3046,7 +3386,8 @@
                   "required": [
                     "userId",
                     "roles",
-                    "workspaces"
+                    "workspaces",
+                    "orderSources"
                   ],
                   "properties": {
                     "userId": {
@@ -3072,6 +3413,25 @@
                           "DOCTOR_DASHBOARD",
                           "TESTING_STATION"
                         ]
+                      }
+                    },
+                    "orderSources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "code",
+                          "name"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
                       }
                     }
                   }
@@ -3125,6 +3485,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "ALL",
                 "REQUESTED",
                 "IN_PROGRESS",
                 "COMPLETED",
@@ -3217,6 +3578,12 @@
                           "id": {
                             "type": "string",
                             "format": "uuid"
+                          },
+                          "testId": {
+                            "type": "string"
+                          },
+                          "registeredPatient": {
+                            "type": "boolean"
                           },
                           "integrationSourceCode": {
                             "type": "string"
@@ -3488,6 +3855,12 @@
                     "id": {
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "testId": {
+                      "type": "string"
+                    },
+                    "registeredPatient": {
+                      "type": "boolean"
                     },
                     "integrationSourceCode": {
                       "type": "string"
@@ -5492,6 +5865,263 @@
         }
       }
     },
+    "/v1/station/orders/{orderId}/notes": {
+      "get": {
+        "tags": [
+          "station"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "orderId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "humanBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "authorId",
+                      "text",
+                      "createdAt"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "authorId": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "DOCTOR",
+                          "STATION"
+                        ]
+                      },
+                      "sharedWithStation": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/def-0"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/def-0"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/def-0"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/def-0"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/def-0"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "station"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "orderId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "humanBearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "authorId",
+                    "text",
+                    "createdAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "authorId": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "DOCTOR",
+                        "STATION"
+                      ]
+                    },
+                    "sharedWithStation": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/def-0"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/def-0"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/def-0"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/def-0"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/def-0"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orders/{orderId}/results": {
       "get": {
         "tags": [
@@ -5728,6 +6358,16 @@
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "DOCTOR",
+                              "STATION"
+                            ]
+                          },
+                          "sharedWithStation": {
+                            "type": "boolean"
                           }
                         }
                       }
@@ -5809,7 +6449,11 @@
                   "text": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 4000
+                    "maxLength": 4000,
+                    "pattern": "\\S"
+                  },
+                  "shareWithStation": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -5859,6 +6503,16 @@
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "DOCTOR",
+                        "STATION"
+                      ]
+                    },
+                    "sharedWithStation": {
+                      "type": "boolean"
                     }
                   }
                 }

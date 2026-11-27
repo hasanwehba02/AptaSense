@@ -38,6 +38,8 @@ export interface NoteRecord {
 	authorId: string;
 	text: string;
 	createdAt: Date;
+	kind?: "DOCTOR" | "STATION";
+	sharedWithStation?: boolean;
 }
 
 export interface OrderResult {
@@ -72,10 +74,13 @@ export interface ResultRepository {
 		orderedByUserId: string | null;
 	} | null>;
 	getOrderResult(orderId: string): Promise<OrderResult>;
+	listStationNotes(orderId: string): Promise<NoteRecord[]>;
 	addNote(input: {
 		orderId: string;
 		actorUserId: string;
 		text: string;
+		kind?: NoteRecord["kind"];
+		sharedWithStation?: boolean;
 	}): Promise<NoteRecord>;
 	listAudit(orderId: string): Promise<AuditRecord[]>;
 	voidRun(input: {
@@ -97,12 +102,36 @@ export class ResultService {
 		principal: HumanPrincipal,
 		orderId: string,
 		text: string,
+		sharedWithStation = false,
 	): Promise<NoteRecord> {
 		await this.authorizeOrder(principal, orderId, "READ_ORDER_RESULT");
 		return this.repository.addNote({
 			orderId,
 			actorUserId: principal.userId,
 			text,
+			sharedWithStation,
+		});
+	}
+
+	async listStationNotes(
+		principal: HumanPrincipal,
+		orderId: string,
+	): Promise<NoteRecord[]> {
+		await this.authorizeOrder(principal, orderId, "READ_STATION_WORKLIST");
+		return this.repository.listStationNotes(orderId);
+	}
+
+	async addStationNote(
+		principal: HumanPrincipal,
+		orderId: string,
+		text: string,
+	): Promise<NoteRecord> {
+		await this.authorizeOrder(principal, orderId, "READ_STATION_WORKLIST");
+		return this.repository.addNote({
+			orderId,
+			actorUserId: principal.userId,
+			text,
+			kind: "STATION",
 		});
 	}
 
@@ -144,7 +173,7 @@ export class ResultService {
 	private async authorizeOrder(
 		principal: HumanPrincipal,
 		orderId: string,
-		permission: "READ_ORDER_RESULT" | "READ_AUDIT",
+		permission: "READ_ORDER_RESULT" | "READ_STATION_WORKLIST" | "READ_AUDIT",
 	): Promise<void> {
 		const order = await this.repository.findOrderAccess(orderId);
 		if (!order || !canAccessOrder(principal, permission, order))

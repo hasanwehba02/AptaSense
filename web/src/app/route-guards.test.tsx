@@ -1,11 +1,12 @@
 import type { Session } from "@supabase/supabase-js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { createMemoryRouter, Navigate, RouterProvider } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { ApiProvider } from "../api/api-provider";
 import { ApiClient } from "../api/client";
 import { type AuthClient, AuthProvider } from "../auth/auth-provider";
+import { AppLayout } from "../components/layout/app-layout";
 import { DoctorDashboardPage } from "../pages/doctor-dashboard-page";
 import { SelectWorkspacePage } from "../pages/select-workspace-page";
 import { SignInPage } from "../pages/sign-in-page";
@@ -37,26 +38,64 @@ function createAuthClient(activeSession: Session | null): AuthClient {
 	};
 }
 
-function apiFor(workspaces: string[], status = 200) {
+function apiFor(workspaces: string[], status = 200, orders: unknown[] = []) {
 	return new ApiClient({
 		baseUrl: "http://api.test",
 		getAccessToken: async () => "access-token",
-		fetchImpl: vi.fn().mockResolvedValue(
-			new Response(
-				JSON.stringify(
-					status === 200
-						? {
-								userId: "00000000-0000-4000-8000-000000000001",
-								roles: [],
-								workspaces,
-							}
-						: { code: "UNAUTHENTICATED", message: "Authentication failed" },
-				),
-				{ status },
-			),
+		fetchImpl: vi.fn().mockImplementation(async (url: string) =>
+			url.includes("/v1/orders")
+				? new Response(JSON.stringify({ items: orders, nextCursor: null }))
+				: new Response(
+						JSON.stringify(
+							status === 200
+								? {
+										userId: "00000000-0000-4000-8000-000000000001",
+										roles: [],
+										workspaces,
+									}
+								: { code: "UNAUTHENTICATED", message: "Authentication failed" },
+						),
+						{ status },
+					),
 		),
 	});
 }
+
+it("shows recent tests and links to available results on the doctor dashboard", async () => {
+	renderRouter(
+		"/doctor",
+		createAuthClient(session),
+		apiFor(["DOCTOR_DASHBOARD"], 200, [
+			{
+				id: "waiting",
+				testId: "T-0005",
+				status: "REQUESTED",
+				resultAvailability: "NONE",
+				orderedAt: "2026-11-27T10:00:00Z",
+			},
+			{
+				id: "completed",
+				testId: "T-0004",
+				status: "COMPLETED",
+				resultAvailability: "CURRENT",
+				orderedAt: "2026-11-26T10:00:00Z",
+			},
+		]),
+	);
+	expect(
+		await screen.findByText("Waiting for Testing Station"),
+	).toBeInTheDocument();
+	expect(screen.getByRole("link", { name: "T-0005" })).toHaveAttribute(
+		"href",
+		"/doctor/orders/waiting",
+	);
+	expect(
+		screen.getByRole("link", { name: "Results for T-0004" }),
+	).toHaveAttribute("href", "/doctor/orders/completed/results");
+	expect(
+		screen.queryByRole("link", { name: "Results for T-0005" }),
+	).not.toBeInTheDocument();
+});
 
 function failingThenSuccessfulApi() {
 	let calls = 0;
@@ -97,13 +136,30 @@ function renderRouter(
 							{
 								element: <RequireWorkspaceRole workspaceRole="doctor" />,
 								children: [
-									{ path: "/doctor", element: <DoctorDashboardPage /> },
+									{
+										element: <AppLayout />,
+										children: [
+											{ path: "/doctor", element: <DoctorDashboardPage /> },
+										],
+									},
 								],
 							},
 							{
 								element: <RequireWorkspaceRole workspaceRole="operator" />,
 								children: [
-									{ path: "/station", element: <StationDashboardPage /> },
+									{
+										element: <AppLayout />,
+										children: [
+											{
+												path: "/station",
+												element: <Navigate replace to="/station/orders" />,
+											},
+											{
+												path: "/station/orders",
+												element: <StationDashboardPage />,
+											},
+										],
+									},
 								],
 							},
 						],
@@ -161,7 +217,7 @@ it("recovers workspace navigation after a failed lookup", async () => {
 	);
 });
 
-it("routes an operator directly to the testing station", async () => {
+it("redirects the old station URL to the single station queue", async () => {
 	renderRouter(
 		"/station",
 		createAuthClient(session),
@@ -169,9 +225,16 @@ it("routes an operator directly to the testing station", async () => {
 	);
 	await waitFor(() =>
 		expect(
-			screen.getByRole("heading", { name: "Testing station" }),
+			screen.getByRole("heading", { name: "Station queue" }),
 		).toBeInTheDocument(),
 	);
+	expect(screen.getByRole("link", { name: "Station queue" })).toHaveAttribute(
+		"aria-current",
+		"page",
+	);
+	expect(
+		screen.queryByRole("link", { name: "Testing station" }),
+	).not.toBeInTheDocument();
 });
 
 it("requires workspace selection for an administrator", async () => {
@@ -191,4 +254,30 @@ it("requires workspace selection for an administrator", async () => {
 			screen.getByRole("heading", { name: "Doctor dashboard" }),
 		).toBeInTheDocument(),
 	);
+});
+
+it("lets a user with both workspaces switch in either direction", async () => {
+	renderRouter(
+		"/select-workspace",
+		createAuthClient(session),
+		apiFor(["DOCTOR_DASHBOARD", "TESTING_STATION"]),
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Doctor dashboard" }),
+	);
+	fireEvent.click(
+		await screen.findByRole("link", { name: "Switch workspace" }),
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Testing station" }),
+	);
+	fireEvent.click(
+		await screen.findByRole("link", { name: "Switch workspace" }),
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Doctor dashboard" }),
+	);
+	expect(
+		await screen.findByRole("heading", { name: "Doctor dashboard" }),
+	).toBeInTheDocument();
 });

@@ -49,6 +49,13 @@ suite("PostgreSQL full workflow and connection recovery", {
 		);
 		const sourceId = source.rows[0]?.id;
 		assert.ok(sourceId);
+		const branchCode = `BRANCH_${randomUUID().replaceAll("-", "").toUpperCase()}`;
+		const secondBranch = await pool.query<{ id: string }>(
+			"insert into respiratory.integration_source (source_code, name, source_type) values ($1, 'Second hospital branch', 'MOCK_HOSPITAL') returning id",
+			[branchCode],
+		);
+		const secondBranchId = secondBranch.rows[0]?.id;
+		assert.ok(secondBranchId);
 		const users = {
 			doctor: randomUUID(),
 			operator: randomUUID(),
@@ -69,7 +76,7 @@ suite("PostgreSQL full workflow and connection recovery", {
 					: users[role.toLowerCase() as "doctor" | "admin"],
 			externalSubject: role.toLowerCase(),
 			roles: new Set([role]),
-			integrationSourceIds: new Set([sourceId]),
+			integrationSourceIds: new Set([sourceId, secondBranchId]),
 		});
 		const deviceCredentials = new DeviceCredentialService(
 			new PostgresDeviceCredentialRepository(pool),
@@ -128,7 +135,40 @@ suite("PostgreSQL full workflow and connection recovery", {
 		});
 		test.after(async () => app.close());
 		const headers = (token: string) => ({ authorization: `Bearer ${token}` });
-		const patientIdentifier = "SYNTH-0001";
+		const identity = {
+			sourceCode: "MOCK_HOSPITAL_DEMO",
+			tcNumber: "00000000001",
+			dateOfBirth: "1990-01-01",
+		};
+		const intakeRequest = {
+			method: "POST",
+			url: "/v1/patients/intake",
+			headers: headers("doctor"),
+			payload: identity,
+		} as const;
+		const [intake, concurrentIntake] = await Promise.all([
+			app.inject(intakeRequest),
+			app.inject(intakeRequest),
+		]);
+		assert.equal(intake.statusCode, 200);
+		assert.deepEqual(concurrentIntake.json(), intake.json());
+		const patientIdentifier: string = intake.json().patientId;
+		assert.match(patientIdentifier, /^P-\d{4,}$/);
+		assert.deepEqual(intake.json().history, []);
+		assert.equal(
+			(await app.inject({ ...intakeRequest, headers: headers("operator") }))
+				.statusCode,
+			403,
+		);
+		assert.equal(
+			(
+				await app.inject({
+					...intakeRequest,
+					payload: { ...identity, dateOfBirth: "1990-01-02" },
+				})
+			).statusCode,
+			422,
+		);
 		const orderRequest = {
 			method: "POST",
 			url: "/v1/orders",
@@ -137,16 +177,47 @@ suite("PostgreSQL full workflow and connection recovery", {
 				"idempotency-key": `e2e-${randomUUID()}`,
 			},
 			payload: {
-				sourceCode: "MOCK_HOSPITAL_DEMO",
+				...identity,
 				externalPatientId: patientIdentifier,
 			},
 		} as const;
+		const mismatch = await app.inject({
+			...orderRequest,
+			payload: { ...orderRequest.payload, dateOfBirth: "1990-01-02" },
+		});
+		assert.equal(mismatch.statusCode, 422);
+		assert.equal(mismatch.json().code, "PATIENT_IDENTITY_MISMATCH");
 		const created = await app.inject(orderRequest);
 		const replay = await app.inject(orderRequest);
 		assert.equal(created.statusCode, 201);
+		assert.match(created.json().testId, /^T-\d{4,}$/);
 		assert.equal(replay.statusCode, 200);
 		assert.equal(replay.json().id, created.json().id);
+		assert.equal(replay.json().testId, created.json().testId);
 		const orderId = created.json().id;
+		const returningPatient = await app.inject(intakeRequest);
+		assert.equal(returningPatient.json().patientId, patientIdentifier);
+		assert.equal(
+			returningPatient.json().history[0].testId,
+			created.json().testId,
+		);
+		assert.equal(returningPatient.json().history[0].id, orderId);
+		const otherBranch = await app.inject({
+			...intakeRequest,
+			payload: { ...identity, sourceCode: branchCode },
+		});
+		assert.equal(otherBranch.statusCode, 200);
+		assert.equal(otherBranch.json().patientId, patientIdentifier);
+		assert.deepEqual(otherBranch.json().history, []);
+		const repeatTest = await app.inject({
+			...orderRequest,
+			headers: { ...orderRequest.headers, "idempotency-key": randomUUID() },
+		});
+		assert.equal(repeatTest.statusCode, 201);
+		assert.equal(
+			BigInt(repeatTest.json().testId.slice(2)),
+			BigInt(created.json().testId.slice(2)) + 1n,
+		);
 		const stationQueue = await app.inject({
 			method: "GET",
 			url: "/v1/station/orders",
@@ -164,7 +235,11 @@ suite("PostgreSQL full workflow and connection recovery", {
 					method: "POST",
 					url: `/v1/orders/${orderId}/patient-identity-verifications`,
 					headers: headers("operator"),
-					payload: { patientIdentifier, dateOfBirth: "1990-01-01" },
+					payload: {
+						patientIdentifier,
+						tcNumber: identity.tcNumber,
+						dateOfBirth: identity.dateOfBirth,
+					},
 				})
 			).statusCode,
 			201,
@@ -235,12 +310,47 @@ suite("PostgreSQL full workflow and connection recovery", {
 			},
 		});
 		assert.equal(reader.statusCode, 202);
+		const stationNotesUrl = `/v1/station/orders/${orderId}/notes`;
+		const doctorNote = await app.inject({
+			method: "POST",
+			url: `/v1/orders/${orderId}/notes`,
+			headers: headers("doctor"),
+			payload: { text: "Doctor follow-up" },
+		});
+		assert.equal(doctorNote.statusCode, 201);
+		const handoff = await app.inject({
+			method: "POST",
+			url: `/v1/orders/${orderId}/notes`,
+			headers: headers("doctor"),
+			payload: { text: "Doctor handoff", shareWithStation: true },
+		});
+		assert.equal(handoff.statusCode, 201);
+		assert.equal(handoff.json().sharedWithStation, true);
+		const stationNote = await app.inject({
+			method: "POST",
+			url: stationNotesUrl,
+			headers: headers("operator"),
+			payload: { text: "Station handoff" },
+		});
+		assert.equal(stationNote.statusCode, 201);
+		const stationNotes = await app.inject({
+			method: "GET",
+			url: stationNotesUrl,
+			headers: headers("operator"),
+		});
+		assert.equal(stationNotes.statusCode, 200);
+		assert.deepEqual(stationNotes.json(), [handoff.json(), stationNote.json()]);
 		const result = await app.inject({
 			method: "GET",
 			url: `/v1/orders/${orderId}/results`,
 			headers: headers("doctor"),
 		});
 		assert.equal(result.statusCode, 200);
+		assert.deepEqual(result.json().notes, [
+			doctorNote.json(),
+			handoff.json(),
+			stationNote.json(),
+		]);
 		assert.equal(result.json().attempts[0].runs[0].targets.length, 8);
 		assert.equal(
 			result

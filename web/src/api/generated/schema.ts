@@ -4,6 +4,156 @@
  */
 
 export interface paths {
+	"/v1/patients/intake": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					"application/json": {
+						sourceCode: string;
+						tcNumber: string;
+						/** Format: date */
+						dateOfBirth: string;
+					};
+				};
+			};
+			responses: {
+				/** @description Default Response */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							patientId: string;
+							history: {
+								id: string | null;
+								testId: string;
+								/** Format: date-time */
+								orderedAt: string;
+								status: string;
+								latestOutcome: string | null;
+							}[];
+						};
+					};
+				};
+				/** @description Default Response */
+				400: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							code: string;
+							message: string;
+						};
+					};
+				};
+				/** @description Default Response */
+				401: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							code: string;
+							message: string;
+						};
+					};
+				};
+				/** @description Default Response */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							code: string;
+							message: string;
+						};
+					};
+				};
+				/** @description Default Response */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							code: string;
+							message: string;
+						};
+					};
+				};
+				/** @description Default Response */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							code: string;
+							message: string;
+						};
+					};
+				};
+				/** @description Default Response */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							code: string;
+							message: string;
+						};
+					};
+				};
+				/** @description Default Response */
+				429: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							code: string;
+							message: string;
+						};
+					};
+				};
+				/** @description Default Response */
+				503: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							code: string;
+							message: string;
+						};
+					};
+				};
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/v1/orders": {
 		parameters: {
 			query?: never;
@@ -46,6 +196,7 @@ export interface paths {
 								/** Format: uuid */
 								id: string;
 								integrationSourceCode: string;
+								testId?: string;
 								externalPatientId: string;
 								externalOrderId: string | null;
 								/** @enum {string} */
@@ -185,6 +336,9 @@ export interface paths {
 					"application/json": {
 						sourceCode: string;
 						externalPatientId: string;
+						/** Format: date */
+						dateOfBirth?: string;
+						tcNumber?: string;
 						externalOrderId?: string;
 						/** @enum {string} */
 						priority?: "ROUTINE" | "URGENT";
@@ -203,6 +357,8 @@ export interface paths {
 							id: string;
 							/** Format: uuid */
 							integrationSourceId: string;
+							testId?: string;
+							registeredPatient?: boolean;
 							integrationSourceCode: string;
 							externalPatientId: string;
 							externalOrderId: string | null;
@@ -242,6 +398,8 @@ export interface paths {
 							id: string;
 							/** Format: uuid */
 							integrationSourceId: string;
+							testId?: string;
+							registeredPatient?: boolean;
 							integrationSourceCode: string;
 							externalPatientId: string;
 							externalOrderId: string | null;
@@ -403,6 +561,8 @@ export interface paths {
 							id: string;
 							/** Format: uuid */
 							integrationSourceId: string;
+							testId?: string;
+							registeredPatient?: boolean;
 							integrationSourceCode: string;
 							externalPatientId: string;
 							externalOrderId: string | null;
@@ -858,7 +1018,9 @@ export interface paths {
 				content: {
 					"application/json": {
 						patientIdentifier: string;
+						/** Format: date */
 						dateOfBirth: string;
+						tcNumber?: string;
 					};
 				};
 			};
@@ -1020,6 +1182,8 @@ export interface paths {
 							id: string;
 							/** Format: uuid */
 							integrationSourceId: string;
+							testId?: string;
+							registeredPatient?: boolean;
 							integrationSourceCode: string;
 							externalPatientId: string;
 							externalOrderId: string | null;
@@ -1189,6 +1353,8 @@ export interface paths {
 							id: string;
 							/** Format: uuid */
 							integrationSourceId: string;
+							testId?: string;
+							registeredPatient?: boolean;
 							integrationSourceCode: string;
 							externalPatientId: string;
 							externalOrderId: string | null;
@@ -1349,6 +1515,10 @@ export interface paths {
 							userId: string;
 							roles: ("DOCTOR" | "TEST_OPERATOR" | "ADMIN")[];
 							workspaces: ("DOCTOR_DASHBOARD" | "TESTING_STATION")[];
+							orderSources: {
+								code: string;
+								name: string;
+							}[];
 						};
 					};
 				};
@@ -1387,6 +1557,7 @@ export interface paths {
 				query?: {
 					sourceCode?: string;
 					status?:
+						| "ALL"
 						| "REQUESTED"
 						| "IN_PROGRESS"
 						| "COMPLETED"
@@ -1415,6 +1586,8 @@ export interface paths {
 							items: {
 								/** Format: uuid */
 								id: string;
+								testId?: string;
+								registeredPatient?: boolean;
 								integrationSourceCode: string;
 								externalOrderId: string | null;
 								/** @enum {string} */
@@ -1533,6 +1706,8 @@ export interface paths {
 						"application/json": {
 							/** Format: uuid */
 							id: string;
+							testId?: string;
+							registeredPatient?: boolean;
 							integrationSourceCode: string;
 							externalOrderId: string | null;
 							/** @enum {string} */
@@ -2797,6 +2972,178 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/v1/station/orders/{orderId}/notes": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					orderId: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description Default Response */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							id: string;
+							authorId: string;
+							text: string;
+							/** Format: date-time */
+							createdAt: string;
+							/** @enum {string} */
+							kind?: "DOCTOR" | "STATION";
+							sharedWithStation?: boolean;
+						}[];
+					};
+				};
+				/** @description Default Response */
+				400: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": components["schemas"]["def-0"];
+					};
+				};
+				/** @description Default Response */
+				401: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": components["schemas"]["def-0"];
+					};
+				};
+				/** @description Default Response */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": components["schemas"]["def-0"];
+					};
+				};
+				/** @description Default Response */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": components["schemas"]["def-0"];
+					};
+				};
+				/** @description Default Response */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": components["schemas"]["def-0"];
+					};
+				};
+			};
+		};
+		put?: never;
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					orderId: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					"application/json": {
+						text: string;
+					};
+				};
+			};
+			responses: {
+				/** @description Default Response */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": {
+							id: string;
+							authorId: string;
+							text: string;
+							/** Format: date-time */
+							createdAt: string;
+							/** @enum {string} */
+							kind?: "DOCTOR" | "STATION";
+							sharedWithStation?: boolean;
+						};
+					};
+				};
+				/** @description Default Response */
+				400: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": components["schemas"]["def-0"];
+					};
+				};
+				/** @description Default Response */
+				401: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": components["schemas"]["def-0"];
+					};
+				};
+				/** @description Default Response */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": components["schemas"]["def-0"];
+					};
+				};
+				/** @description Default Response */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": components["schemas"]["def-0"];
+					};
+				};
+				/** @description Default Response */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						"application/json": components["schemas"]["def-0"];
+					};
+				};
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/v1/orders/{orderId}/results": {
 		parameters: {
 			query?: never;
@@ -2860,6 +3207,9 @@ export interface paths {
 								text: string;
 								/** Format: date-time */
 								createdAt: string;
+								/** @enum {string} */
+								kind?: "DOCTOR" | "STATION";
+								sharedWithStation?: boolean;
 							}[];
 						};
 					};
@@ -2941,6 +3291,7 @@ export interface paths {
 				content: {
 					"application/json": {
 						text: string;
+						shareWithStation?: boolean;
 					};
 				};
 			};
@@ -2957,6 +3308,9 @@ export interface paths {
 							text: string;
 							/** Format: date-time */
 							createdAt: string;
+							/** @enum {string} */
+							kind?: "DOCTOR" | "STATION";
+							sharedWithStation?: boolean;
 						};
 					};
 				};

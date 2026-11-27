@@ -27,6 +27,7 @@ type WorkspaceContextValue = {
 	error: unknown;
 	retry: () => void;
 	availableWorkspaces: WorkspaceRole[];
+	orderSources: MeResponse["orderSources"];
 	workspaceRole: WorkspaceRole | null;
 	selectWorkspace: (role: WorkspaceRole) => void;
 };
@@ -69,6 +70,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 				void query.refetch();
 			},
 			availableWorkspaces,
+			orderSources: query.data?.orderSources ?? [],
 			workspaceRole,
 			selectWorkspace: (role: WorkspaceRole) => {
 				if (availableWorkspaces.includes(role)) setSelectedWorkspace(role);
@@ -76,6 +78,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 		}),
 		[
 			availableWorkspaces,
+			query.data?.orderSources,
 			query.error,
 			query.isPending,
 			query.refetch,

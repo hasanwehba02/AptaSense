@@ -2,7 +2,10 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { readCredential } from "../modules/auth/authorization-header.js";
 import type { HumanAuthentication } from "../modules/auth/human-authentication.js";
 import type { HumanPrincipal } from "../modules/auth/principal.js";
-import type { OrderStatus } from "../modules/orders/order-service.js";
+import {
+	ORDER_STATUSES,
+	type OrderStatus,
+} from "../modules/orders/order-service.js";
 import type { StationService } from "../modules/station/station-service.js";
 
 const authorizationHeaders = {
@@ -23,15 +26,7 @@ const nullableDate = {
 
 const orderStatusSchema = {
 	type: "string",
-	enum: [
-		"REQUESTED",
-		"IN_PROGRESS",
-		"COMPLETED",
-		"PARTIAL",
-		"FAILED",
-		"CANCELLED",
-		"CLOSED",
-	],
+	enum: ORDER_STATUSES,
 } as const;
 
 const sampleSchema = {
@@ -139,6 +134,8 @@ const activeAttemptSchema = {
 
 const orderSummaryProperties = {
 	id: { type: "string", format: "uuid" },
+	testId: { type: "string" },
+	registeredPatient: { type: "boolean" },
 	integrationSourceCode: { type: "string" },
 	externalOrderId: { anyOf: [{ type: "string" }, { type: "null" }] },
 	priority: { type: "string", enum: ["ROUTINE", "URGENT"] },
@@ -244,7 +241,7 @@ export async function registerStationRoutes(
 		Headers: { authorization: string };
 		Querystring: {
 			sourceCode?: string;
-			status?: OrderStatus;
+			status?: OrderStatus | "ALL";
 			orderedFrom?: string;
 			orderedBefore?: string;
 			limit?: number;
@@ -266,7 +263,7 @@ export async function registerStationRoutes(
 							type: "string",
 							pattern: "^[A-Z][A-Z0-9_]{1,63}$",
 						},
-						status: orderStatusSchema,
+						status: { type: "string", enum: ["ALL", ...ORDER_STATUSES] },
 						orderedFrom: { type: "string", format: "date-time" },
 						orderedBefore: { type: "string", format: "date-time" },
 						limit: { type: "integer", minimum: 1, maximum: 100, default: 25 },

@@ -47,11 +47,14 @@ function nextStep(order: {
 export function StationOrdersWorklist() {
 	const client = useApiClient();
 	const [sourceCode, setSourceCode] = useState("");
-	const [status, setStatus] = useState<OrderStatus | "">("");
+	const [status, setStatus] = useState<OrderStatus | "">("ALL");
 	const [orderedFrom, setOrderedFrom] = useState("");
 	const [orderedBefore, setOrderedBefore] = useState("");
 	const [filterError, setFilterError] = useState("");
-	const [filters, setFilters] = useState<StationQuery>({ limit: 25 });
+	const [filters, setFilters] = useState<StationQuery>({
+		limit: 25,
+		status: "ALL",
+	});
 	const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
 	const [pollStartedAt, setPollStartedAt] = useState(Date.now());
 	const cursor = cursors.at(-1);
@@ -128,7 +131,8 @@ export function StationOrdersWorklist() {
 							setStatus(event.target.value as OrderStatus | "")
 						}
 					>
-						<option value="">Default queue</option>
+						<option value="ALL">All tests</option>
+						<option value="">Active queue</option>
 						{statuses.map((value) => (
 							<option key={value} value={value}>
 								{label(value)}
@@ -165,13 +169,13 @@ export function StationOrdersWorklist() {
 						className="btn btn-secondary btn-sm"
 						onClick={() => {
 							setSourceCode("");
-							setStatus("");
+							setStatus("ALL");
 							setOrderedFrom("");
 							setOrderedBefore("");
 							setFilterError("");
 							setCursors([undefined]);
 							setPollStartedAt(Date.now());
-							setFilters({ limit: 25 });
+							setFilters({ limit: 25, status: "ALL" });
 						}}
 					>
 						Reset
@@ -225,7 +229,7 @@ export function StationOrdersWorklist() {
 										<th scope="col">Next step</th>
 										<th scope="col">Samples</th>
 										<th scope="col">Active attempt</th>
-										<th scope="col">Action</th>
+										<th scope="col">Test ID</th>
 									</tr>
 								</thead>
 								<tbody>
@@ -262,7 +266,7 @@ export function StationOrdersWorklist() {
 											</td>
 											<td>
 												<Link to={`/station/orders/${order.id}`}>
-													Open order
+													{order.testId ?? "Open order"}
 												</Link>
 											</td>
 										</tr>

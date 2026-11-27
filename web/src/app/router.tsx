@@ -55,7 +55,10 @@ const router = createBrowserRouter([
 							{
 								element: <RequireWorkspaceRole workspaceRole="operator" />,
 								children: [
-									{ path: "/station", element: <StationDashboardPage /> },
+									{
+										path: "/station",
+										element: <Navigate replace to="/station/orders" />,
+									},
 									{
 										path: "/station/orders",
 										element: <StationDashboardPage />,

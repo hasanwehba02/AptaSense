@@ -4,7 +4,7 @@ import type { OrderStatus } from "./order-service.js";
 
 export interface WorklistCursorFilters {
 	sourceCode: string | null;
-	status: OrderStatus | null;
+	status: OrderStatus | "ALL" | null;
 	orderedFrom: string | null;
 	orderedBefore: string | null;
 }

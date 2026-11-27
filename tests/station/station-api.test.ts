@@ -195,6 +195,16 @@ describe("testing-station read API", () => {
 		assert.equal(response.statusCode, 200);
 		assert.equal(response.headers["cache-control"], "private, no-store");
 		assert.deepEqual(response.json(), { items: [], nextCursor: null });
+		const all = await app.inject({
+			method: "GET",
+			url: "/v1/station/orders?status=ALL",
+			headers: { authorization: "Bearer operator" },
+		});
+		assert.equal(all.statusCode, 200);
+		assert.deepEqual(
+			all.json().items.map((item: { status: string }) => item.status),
+			["COMPLETED"],
+		);
 	});
 
 	it("filters by status, source, and inclusive/exclusive dates", async () => {

@@ -90,65 +90,160 @@ function TargetTable({
 	);
 }
 
-function ResultsHistory({ results }: { results: Results }) {
+type ResultAttempt = Results["attempts"][number];
+type ResultRun = ResultAttempt["runs"][number];
+type TestAttempt =
+	paths["/v1/orders/{orderId}/attempts"]["get"]["responses"][200]["content"]["application/json"][number];
+
+function ResultWarnings({ warnings }: { warnings: Results["warnings"] }) {
+	if (!warnings.length) return null;
 	return (
-		<section className="order-section" aria-labelledby="results-title">
-			<h2 id="results-title" className="order-section-title">
-				Respiratory panel results
+		<section className="results-warnings" aria-label="Result warnings">
+			<h3 className="results-warnings-title">Result warnings</h3>
+			<ul className="results-warnings-list">
+				{warnings.map((warning) => (
+					<li key={warning}>{warning}</li>
+				))}
+			</ul>
+		</section>
+	);
+}
+
+function ResultTable({ run, current }: { run: ResultRun; current?: boolean }) {
+	return (
+		<section className="run-section">
+			<h3 className={current ? "run-label run-label--current" : "run-label"}>
+				{current ? "Current" : "Historical"} run {run.runNumber}:{" "}
+				{statusLabel(run.useStatus)}
+			</h3>
+			{run.voidReason && (
+				<p className="run-void-notice">Void reason: {run.voidReason}</p>
+			)}
+			<TargetTable targets={run.targets} />
+		</section>
+	);
+}
+
+function ResultOverview({
+	results,
+	status,
+	current,
+}: {
+	results: Results;
+	status: Order["status"];
+	current: ResultRun | undefined;
+}) {
+	if (current)
+		return (
+			<section className="test-overview" aria-labelledby="results-title">
+				<h2 id="results-title">Respiratory panel results</h2>
+				{results.panelSummary && (
+					<p className="test-result-summary">
+						Panel summary: {results.panelSummary}
+					</p>
+				)}
+				<ResultWarnings warnings={results.warnings} />
+				<ResultTable run={current} current />
+			</section>
+		);
+
+	const explanation =
+		status === "CANCELLED"
+			? "No result was issued for this cancelled test."
+			: status === "REQUESTED"
+				? "The Testing Station has not started this test."
+				: status === "IN_PROGRESS"
+					? "The test is in progress. The result will appear here when it’s ready."
+					: status === "FAILED"
+						? "The test ended without a current result."
+						: "No current result is available for this test.";
+
+	return (
+		<section
+			className="test-overview test-overview--status"
+			aria-labelledby="results-title"
+		>
+			<h2 id="results-title">
+				{isActive(status) ? "Awaiting results" : "No current result"}
 			</h2>
-			<div className="results-disclaimer" role="note">
-				<span className="results-disclaimer-badge">RESEARCH ONLY</span>
-				<span>
-					This simulated research data is not clinically validated and must not
-					be used for diagnostic decisions or patient care.
-				</span>
-			</div>
-			<fieldset className="results-summary-strip">
-				<legend className="results-summary-label">Panel result summary</legend>
-				<span className="results-summary-value">
-					Panel summary: {results.panelSummary ?? "No finalized panel summary"}
-				</span>
-			</fieldset>
-			{results.warnings.length ? (
-				<section className="results-warnings" aria-label="Result warnings">
-					<h3 className="results-warnings-title">Warnings</h3>
-					<ul className="results-warnings-list">
-						{results.warnings.map((warning) => (
-							<li key={warning}>{warning}</li>
-						))}
-					</ul>
+			<p>{explanation}</p>
+			<ResultWarnings warnings={results.warnings} />
+		</section>
+	);
+}
+
+function PreviousRuns({
+	attempts,
+	expanded,
+}: {
+	attempts: ResultAttempt[];
+	expanded: boolean;
+}) {
+	if (!attempts.length) return null;
+	return (
+		<details
+			className="test-overview test-previous-runs"
+			open={expanded || undefined}
+		>
+			<summary>Previous runs</summary>
+			{attempts.map((attempt) => (
+				<section className="attempt-section" key={attempt.id}>
+					<h3 className="attempt-heading">
+						Attempt {attempt.attemptNumber}: {statusLabel(attempt.status)}
+					</h3>
+					{attempt.runs.map((run) => (
+						<ResultTable key={run.id} run={run} />
+					))}
 				</section>
-			) : null}
-			{results.attempts.flatMap((attempt) => attempt.runs).length === 0 ? (
-				<p className="results-empty">
-					No finalized processing runs are available.
-				</p>
+			))}
+		</details>
+	);
+}
+
+function TestActivity({
+	samples,
+	attempts,
+}: {
+	samples: Order["samples"];
+	attempts: TestAttempt[];
+}) {
+	return (
+		<section
+			className="sidebar-panel test-activity"
+			aria-labelledby="test-activity-title"
+		>
+			<h2 id="test-activity-title" className="sidebar-panel-title">
+				Test activity
+			</h2>
+			<h3>Samples</h3>
+			{samples.length ? (
+				<ul className="samples-list">
+					{samples.map((sample) => (
+						<li className="sample-item" key={sample.id}>
+							<span className="sample-code">{sample.sampleCode}</span>
+							<span className={statusBadge(sample.status)}>
+								{statusLabel(sample.status)}
+							</span>
+						</li>
+					))}
+				</ul>
 			) : (
-				results.attempts.map((attempt) => (
-					<section className="attempt-section" key={attempt.id}>
-						<h3 className="attempt-heading">
-							Attempt {attempt.attemptNumber}: {statusLabel(attempt.status)}
-						</h3>
-						{attempt.runs.map((run) => (
-							<section className="run-section" key={run.id}>
-								<div className="run-header">
-									<h4
-										className={`run-label${run.id === results.currentRunId ? " run-label--current" : ""}`}
-									>
-										{run.id === results.currentRunId ? "Current" : "Historical"}{" "}
-										run {run.runNumber}: {statusLabel(run.useStatus)}
-									</h4>
-								</div>
-								{run.voidReason ? (
-									<p className="run-void-notice">
-										Void reason: {run.voidReason}
-									</p>
-								) : null}
-								<TargetTable targets={run.targets} />
-							</section>
-						))}
-					</section>
-				))
+				<p>No samples registered.</p>
+			)}
+			<h3>Attempt history</h3>
+			{attempts.length ? (
+				<ul className="attempts-list">
+					{attempts.map((attempt) => (
+						<li className="attempt-item" key={attempt.id}>
+							<span>Attempt {attempt.attemptNumber}</span>
+							<span className={statusBadge(attempt.status)}>
+								{statusLabel(attempt.status)}
+							</span>
+						</li>
+					))}
+				</ul>
+			) : (
+				<p>No attempts started.</p>
 			)}
 		</section>
 	);
@@ -176,16 +271,22 @@ function OrderPage({ resultsOnly }: { resultsOnly: boolean }) {
 			client.requestPath("get", "/v1/orders/{orderId}/results", {
 				orderId: resolvedOrderId,
 			}),
-		refetchInterval: isActive(orderQuery.data?.status) ? 5000 : false,
+		refetchInterval: (query) =>
+			isActive(orderQuery.data?.status) || isActive(query.state.data?.status)
+				? 5000
+				: false,
 	});
 	const attemptsQuery = useQuery({
 		queryKey: ["doctor-order-attempts", resolvedOrderId],
-		enabled: Boolean(orderId),
+		enabled: Boolean(orderId) && !resultsOnly,
 		queryFn: () =>
 			client.requestPath("get", "/v1/orders/{orderId}/attempts", {
 				orderId: resolvedOrderId,
 			}),
-		refetchInterval: isActive(orderQuery.data?.status) ? 5000 : false,
+		refetchInterval:
+			isActive(orderQuery.data?.status) || isActive(resultsQuery.data?.status)
+				? 5000
+				: false,
 	});
 	const actionMutation = useMutation({
 		mutationFn: ({
@@ -221,26 +322,47 @@ function OrderPage({ resultsOnly }: { resultsOnly: boolean }) {
 		},
 	});
 	const noteMutation = useMutation({
-		mutationFn: (text: string) =>
+		mutationFn: ({
+			text,
+			shareWithStation,
+		}: {
+			text: string;
+			shareWithStation: boolean;
+		}) =>
 			client.requestPath(
 				"post",
 				"/v1/orders/{orderId}/notes",
 				{ orderId: resolvedOrderId },
 				{
-					body: JSON.stringify({ text }),
+					body: JSON.stringify({
+						text,
+						...(shareWithStation ? { shareWithStation } : {}),
+					}),
 					headers: { "content-type": "application/json" },
 				},
 			),
 		onSuccess: () =>
-			queryClient.invalidateQueries({
-				queryKey: ["doctor-order-results", resolvedOrderId],
-			}),
+			Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: ["doctor-order-results", resolvedOrderId],
+				}),
+				queryClient.invalidateQueries({
+					queryKey: ["station-order-notes", resolvedOrderId],
+				}),
+			]),
 	});
 
 	if (!orderId) return <ErrorState title="Order unavailable" />;
-	if (orderQuery.isPending || resultsQuery.isPending || attemptsQuery.isPending)
+	if (
+		orderQuery.isPending ||
+		resultsQuery.isPending ||
+		(!resultsOnly && attemptsQuery.isPending)
+	)
 		return <LoadingState label="Loading order…" />;
-	const error = orderQuery.error ?? resultsQuery.error ?? attemptsQuery.error;
+	const error =
+		orderQuery.error ??
+		resultsQuery.error ??
+		(resultsOnly ? null : attemptsQuery.error);
 	if (error)
 		return (
 			<ErrorState
@@ -263,119 +385,132 @@ function OrderPage({ resultsOnly }: { resultsOnly: boolean }) {
 				: "close"
 		: undefined;
 
+	const current = results.attempts
+		.flatMap((attempt) => attempt.runs)
+		.find((run) => run.id === results.currentRunId);
+	const history = results.attempts
+		.map((attempt) => ({
+			...attempt,
+			runs: attempt.runs.filter((run) => run.id !== current?.id),
+		}))
+		.filter((attempt) => attempt.runs.length);
+	const attempts = attemptsQuery.data ?? [];
+	const latestAttempt = attempts.reduce<TestAttempt | undefined>(
+		(latest, attempt) =>
+			!latest || attempt.attemptNumber > latest.attemptNumber
+				? attempt
+				: latest,
+		undefined,
+	);
+	const canCancel = isActive(order.status);
+	const canClose = ["COMPLETED", "PARTIAL", "FAILED", "CANCELLED"].includes(
+		order.status,
+	);
+	const retrySamples =
+		latestAttempt &&
+		["FAILED", "TIMED_OUT", "PARTIAL", "CANCELLED"].includes(
+			latestAttempt.status,
+		) &&
+		!["CANCELLED", "CLOSED", "COMPLETED"].includes(order.status)
+			? order.samples.filter(
+					(sample) =>
+						sample.status === "VERIFIED" &&
+						!attempts.some((attempt) => attempt.sampleId === sample.id),
+				)
+			: [];
+
 	return (
 		<section aria-labelledby="order-detail-title">
 			<nav aria-label="Breadcrumb" className="order-detail-breadcrumb">
-				<Link to="/doctor/orders">Orders worklist</Link>
+				<Link
+					to={resultsOnly ? `/doctor/orders/${order.id}` : "/doctor/orders"}
+				>
+					{resultsOnly ? "Test details" : "Orders worklist"}
+				</Link>
 			</nav>
 			<header className="order-detail-header">
 				<h1 id="order-detail-title" className="order-detail-title">
-					Order {order.externalOrderId ?? order.id}
+					{order.testId ? `Test ${order.testId}` : "Test details"}
 				</h1>
 				<div className="order-detail-meta">
 					<span className={statusBadge(order.status)}>
-						{statusLabel(order.status)}
+						{statusLabel(order.status).toLowerCase()}
 					</span>
-					<span
-						className={
-							order.priority === "URGENT"
-								? "badge badge-warning"
-								: "badge badge-neutral"
-						}
-					>
-						{statusLabel(order.priority)} priority
+					<span>
+						{order.priority === "URGENT" ? "Urgent" : "Routine"} priority
 					</span>
 				</div>
 			</header>
-			<div className="order-detail-layout">
-				<div className="order-detail-main">
-					{!resultsOnly ? (
-						<>
-							<section
-								className="order-section"
-								aria-labelledby="samples-title"
-							>
-								<h2 id="samples-title" className="order-section-title">
-									Samples
-								</h2>
-								<ul className="samples-list">
-									{order.samples.map((sample) => (
-										<li className="sample-item" key={sample.id}>
-											<span className="sample-code">{sample.sampleCode}</span>
-											<span className={statusBadge(sample.status)}>
-												{statusLabel(sample.status)}
-											</span>
-										</li>
-									))}
-								</ul>
-							</section>
-							<section
-								className="order-section"
-								aria-labelledby="attempts-title"
-							>
-								<h2 id="attempts-title" className="order-section-title">
-									Attempt history
-								</h2>
-								<ul className="attempts-list">
-									{attemptsQuery.data?.map((attempt) => (
-										<li className="attempt-item" key={attempt.id}>
-											<span>Attempt {attempt.attemptNumber}</span>
-											<span className={statusBadge(attempt.status)}>
-												{statusLabel(attempt.status)}
-											</span>
-										</li>
-									))}
-								</ul>
-							</section>
-						</>
-					) : null}
-					<ResultsHistory results={results} />
+			<ResultOverview
+				results={results}
+				status={order.status}
+				current={current}
+			/>
+			{!resultsOnly && (
+				<div className="test-followup">
+					<ClinicalNotes
+						key={order.id}
+						notes={results.notes}
+						onAdd={async (text, shareWithStation) => {
+							await noteMutation.mutateAsync({ text, shareWithStation });
+						}}
+						disabled={noteMutation.isPending}
+						loading={noteMutation.isPending}
+						error={
+							noteMutation.error instanceof Error
+								? noteMutation.error.message
+								: undefined
+						}
+					/>
+					<div className="test-followup-side">
+						<TestActivity samples={order.samples} attempts={attempts} />
+						{(canCancel || canClose || retrySamples.length > 0) && (
+							<DoctorOrderActions
+								key={order.id}
+								retrySamples={retrySamples}
+								onRetry={
+									retrySamples.length
+										? async (sampleId, reason) => {
+												await actionMutation.mutateAsync({
+													path: "/v1/orders/{orderId}/retries",
+													body: { sampleId, reason },
+												});
+											}
+										: undefined
+								}
+								onCancel={
+									canCancel
+										? async (reason) => {
+												await actionMutation.mutateAsync({
+													path: "/v1/orders/{orderId}/cancel",
+													body: { reason },
+												});
+											}
+										: undefined
+								}
+								onClose={
+									canClose
+										? async (reason) => {
+												await actionMutation.mutateAsync({
+													path: "/v1/orders/{orderId}/close",
+													body: { reason },
+												});
+											}
+										: undefined
+								}
+								disabled={actionMutation.isPending}
+								loadingAction={loadingAction}
+								error={
+									actionMutation.error instanceof Error
+										? actionMutation.error.message
+										: undefined
+								}
+							/>
+						)}
+					</div>
 				</div>
-				{!resultsOnly ? (
-					<aside className="order-detail-sidebar">
-						<ClinicalNotes
-							notes={results.notes}
-							onAdd={async (text) => {
-								await noteMutation.mutateAsync(text);
-							}}
-							disabled={noteMutation.isPending}
-							loading={noteMutation.isPending}
-							error={
-								noteMutation.error instanceof Error
-									? noteMutation.error.message
-									: undefined
-							}
-						/>
-						<DoctorOrderActions
-							onRetry={async (sampleId, reason) => {
-								await actionMutation.mutateAsync({
-									path: "/v1/orders/{orderId}/retries",
-									body: { sampleId, reason },
-								});
-							}}
-							onCancel={async (reason) => {
-								await actionMutation.mutateAsync({
-									path: "/v1/orders/{orderId}/cancel",
-									body: { reason },
-								});
-							}}
-							onClose={async (reason) => {
-								await actionMutation.mutateAsync({
-									path: "/v1/orders/{orderId}/close",
-									body: { reason },
-								});
-							}}
-							disabled={actionMutation.isPending}
-							loadingAction={loadingAction}
-							error={
-								actionMutation.error instanceof Error
-									? actionMutation.error.message
-									: undefined
-							}
-						/>
-					</aside>
-				) : null}
-			</div>
+			)}
+			<PreviousRuns attempts={history} expanded={resultsOnly && !current} />
 		</section>
 	);
 }
@@ -383,6 +518,7 @@ function OrderPage({ resultsOnly }: { resultsOnly: boolean }) {
 export function DoctorOrderDetailPage() {
 	return <OrderPage resultsOnly={false} />;
 }
+
 export function DoctorOrderResultsPage() {
 	return <OrderPage resultsOnly />;
 }

@@ -52,6 +52,29 @@ function renderWorklist() {
 
 beforeEach(() => mocks.request.mockReset());
 
+it("requests all tests by default and links to completed tests", async () => {
+	mocks.request.mockResolvedValue({
+		items: [
+			{
+				...stationOrder,
+				testId: "T-0001",
+				status: "COMPLETED",
+				activeAttempt: null,
+			},
+		],
+		nextCursor: null,
+	});
+	renderWorklist();
+	expect(await screen.findByRole("link", { name: "T-0001" })).toHaveAttribute(
+		"href",
+		"/station/orders/order-1",
+	);
+	expect(screen.getByLabelText("Status")).toHaveValue("ALL");
+	expect(mocks.request).toHaveBeenCalledWith("get", "/v1/station/orders", {
+		query: expect.objectContaining({ status: "ALL" }),
+	});
+});
+
 it("shows only operational queue fields and links by order ID", async () => {
 	mocks.request.mockResolvedValue({ items: [stationOrder], nextCursor: null });
 	renderWorklist();

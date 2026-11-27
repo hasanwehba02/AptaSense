@@ -83,6 +83,7 @@ describe("system routes", () => {
 			"/v1/orders/{orderId}/patient-identity-verifications",
 			"/v1/orders/{orderId}/samples",
 			"/v1/orders/{orderId}/samples/{sampleId}/verify",
+			"/v1/patients/intake",
 		]);
 		await app.close();
 	});

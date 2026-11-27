@@ -34,7 +34,7 @@ export function RequireWorkspaceRole({
 		return (
 			<Navigate
 				replace
-				to={workspaceRole === "doctor" ? "/doctor" : "/station"}
+				to={workspaceRole === "doctor" ? "/doctor" : "/station/orders"}
 			/>
 		);
 	}

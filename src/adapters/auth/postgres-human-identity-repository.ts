@@ -17,6 +17,22 @@ export class PostgresHumanIdentityRepository
 {
 	constructor(private readonly pool: Pool) {}
 
+	async listActiveSources(
+		sourceIds: readonly string[],
+		userId: string,
+	): Promise<{ code: string; name: string }[]> {
+		if (sourceIds.length === 0) return [];
+		const { rows } = await this.pool.query<{ code: string; name: string }>(
+			`select source.source_code as code, source.name
+			 from respiratory.integration_source source
+			 join respiratory.user_integration_access access on access.integration_source_id = source.id
+			 where source.id = any($1::uuid[]) and source.status = 'ACTIVE' and access.user_id = $2
+			 order by access.created_at, source.name, source.source_code`,
+			[sourceIds, userId],
+		);
+		return rows;
+	}
+
 	async findByExternalIdentity(
 		identityProvider: "supabase",
 		externalSubject: string,

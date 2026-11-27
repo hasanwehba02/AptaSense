@@ -72,6 +72,8 @@ describe("result API", () => {
 				results: {
 					get: async () => panel,
 					addNote: notCalled,
+					listStationNotes: async () => [],
+					addStationNote: notCalled,
 					audit: async () => [],
 					voidRun: async () => undefined,
 				},

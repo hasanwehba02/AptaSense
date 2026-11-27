@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { formatTestId } from "../../modules/orders/order-service.js";
 import type { AttemptStatus } from "../../modules/attempts/attempt-service.js";
 import type {
 	OrderStatus,
@@ -18,6 +19,8 @@ import type {
 
 interface StationOrderRow {
 	id: string;
+	test_number: string;
+	registered_patient: boolean;
 	integration_source_code: string;
 	external_order_id: string | null;
 	panel_type: "RESPIRATORY_8";
@@ -70,6 +73,9 @@ interface AttemptRow {
 
 const orderProjection = `
   test_order.id,
+  test_order.test_number::text,
+  exists (select 1 from respiratory.patient_reference patient
+          where patient.id = test_order.patient_reference_id and patient.registered_patient_id is not null) as registered_patient,
   integration_source.source_code as integration_source_code,
   test_order.external_order_id,
   test_order.panel_type,
@@ -174,6 +180,8 @@ function mapOrder(row: StationOrderRow): StationOrderSummary {
 	return {
 		id: row.id,
 		integrationSourceCode: row.integration_source_code,
+		testId: formatTestId(row.test_number),
+		registeredPatient: row.registered_patient,
 		externalOrderId: row.external_order_id,
 		priority: row.priority,
 		status: row.status,

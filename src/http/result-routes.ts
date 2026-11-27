@@ -6,7 +6,15 @@ import type { ResultService } from "../modules/results/result-service.js";
 
 export interface ResultRouteDependencies {
 	authenticateHuman: HumanAuthentication;
-	results: Pick<ResultService, "get" | "addNote" | "audit" | "voidRun">;
+	results: Pick<
+		ResultService,
+		| "get"
+		| "addNote"
+		| "audit"
+		| "voidRun"
+		| "listStationNotes"
+		| "addStationNote"
+	>;
 }
 
 const authHeaders = {
@@ -35,6 +43,8 @@ const noteSchema = {
 		authorId: { type: "string" },
 		text: { type: "string" },
 		createdAt: date,
+		kind: { type: "string", enum: ["DOCTOR", "STATION"] },
+		sharedWithStation: { type: "boolean" },
 	},
 } as const;
 const resultSchema = {
@@ -144,6 +154,58 @@ export async function registerResultRoutes(
 		required: ["orderId"],
 		properties: { orderId: { type: "string", format: "uuid" } },
 	} as const;
+	const noteBody = {
+		type: "object",
+		additionalProperties: false,
+		required: ["text"],
+		properties: {
+			text: { type: "string", minLength: 1, maxLength: 4000, pattern: "\\S" },
+		},
+	} as const;
+	app.get<{ Params: { orderId: string }; Headers: { authorization: string } }>(
+		"/v1/station/orders/:orderId/notes",
+		{
+			schema: {
+				tags: ["station"],
+				security: [{ humanBearer: [] }],
+				headers: authHeaders,
+				params: orderParams,
+				response: { 200: { type: "array", items: noteSchema }, ...errors },
+			},
+		},
+		async (request) =>
+			dependencies.results.listStationNotes(
+				await actor(request, dependencies.authenticateHuman),
+				request.params.orderId,
+			),
+	);
+	app.post<{
+		Params: { orderId: string };
+		Headers: { authorization: string };
+		Body: { text: string };
+	}>(
+		"/v1/station/orders/:orderId/notes",
+		{
+			schema: {
+				tags: ["station"],
+				security: [{ humanBearer: [] }],
+				headers: authHeaders,
+				params: orderParams,
+				body: noteBody,
+				response: { 201: noteSchema, ...errors },
+			},
+		},
+		async (request, reply) =>
+			reply
+				.status(201)
+				.send(
+					await dependencies.results.addStationNote(
+						await actor(request, dependencies.authenticateHuman),
+						request.params.orderId,
+						request.body.text.trim(),
+					),
+				),
+	);
 	app.get<{ Params: { orderId: string }; Headers: { authorization: string } }>(
 		"/v1/orders/:orderId/results",
 		{
@@ -164,7 +226,7 @@ export async function registerResultRoutes(
 	app.post<{
 		Params: { orderId: string };
 		Headers: { authorization: string };
-		Body: { text: string };
+		Body: { text: string; shareWithStation?: boolean };
 	}>(
 		"/v1/orders/:orderId/notes",
 		{
@@ -174,11 +236,10 @@ export async function registerResultRoutes(
 				headers: authHeaders,
 				params: orderParams,
 				body: {
-					type: "object",
-					additionalProperties: false,
-					required: ["text"],
+					...noteBody,
 					properties: {
-						text: { type: "string", minLength: 1, maxLength: 4000 },
+						...noteBody.properties,
+						shareWithStation: { type: "boolean" },
 					},
 				},
 				response: { 201: noteSchema, ...errors },
@@ -191,7 +252,8 @@ export async function registerResultRoutes(
 					await dependencies.results.addNote(
 						await actor(request, dependencies.authenticateHuman),
 						request.params.orderId,
-						request.body.text,
+						request.body.text.trim(),
+						request.body.shareWithStation,
 					),
 				),
 	);
