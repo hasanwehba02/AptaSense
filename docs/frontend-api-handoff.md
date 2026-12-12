@@ -139,10 +139,10 @@ GET /v1/orders/<order-id>/results
 Authorization: Bearer <doctor-token>
 ```
 
-The response contains selected run, target validity/classification, timestamps, history, notes, summary, and warnings; the UI must label it simulation-only.
+The response contains the selected run, target validity and classification, timestamps, history, notes, summary, and result-specific warnings.
 
 ## Implemented versus future
 
 Implemented: doctor order worklist, privacy-minimal station queue and operational lookups, known-ID mutations, device administration, JSON reader bridge, idempotency, partial/invalid normalization, deterministic processing, history, notes, audit, voiding, durable timeouts, and polling.
 
-Future/absent: UI pages, network user-provisioning APIs, operator patient/order proof step, direct Wokwi networking, credential rotation API, push updates, outbound hospital delivery, production care-team authorization, FHIR, production operations, clinical validation, and real-patient use. The local synthetic identity command is implemented but is not a production account-management capability.
+The authenticated Doctor and Testing Station pages and the operator patient verification step are implemented. Outside the final delivery scope are network user-provisioning APIs, live Wokwi networking, ESP32 and physical sensor integration, a credential rotation API, push updates, outbound hospital delivery, production care-team authorization, FHIR, production operations, clinical validation, and real-patient use. The local synthetic identity command is implemented but is not a production account-management capability.

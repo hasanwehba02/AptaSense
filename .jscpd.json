@@ -1,0 +1,11 @@
+{
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/.next/**",
+    "web/src/api/generated/**",
+    "**/*.generated.*"
+  ]
+}

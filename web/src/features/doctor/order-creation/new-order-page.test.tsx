@@ -109,7 +109,7 @@ it("shows a registered patient and their history before creating the test", asyn
 		externalPatientId: "P-0001",
 		priority: "URGENT",
 	});
-	expect((request?.headers as Headers).get("Idempotency-Key")).toMatch(
+	expect(new Headers(request?.headers).get("Idempotency-Key")).toMatch(
 		/^[0-9a-f-]{36}$/,
 	);
 });

@@ -57,6 +57,8 @@ export function createSupabaseTokenVerifier(
 				const { payload } = await jwtVerify(token, keyResolver, {
 					issuer,
 					audience: options.audience,
+					algorithms: ["ES256", "RS256"],
+					requiredClaims: ["exp"],
 				});
 				if (!payload.sub)
 					throw new AuthenticationError("Token subject is required");

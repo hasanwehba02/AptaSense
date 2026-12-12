@@ -1,12 +1,12 @@
 # Reader JSON ingestion
 
-Chunk 7 accepts authenticated JSON imports at `POST /v1/reader/messages`. Use the
+The reader API accepts authenticated synthetic JSON at `POST /v1/reader/messages`. Use the
 `Device` authorization scheme with a device credential. Request bodies larger than
 64 KiB are rejected before JSON parsing.
 
 ```json
 {
-  "messageId": "wokwi-run-001",
+  "messageId": "synthetic-message-001",
   "attemptId": "00000000-0000-4000-8000-000000000000",
   "channels": [
     { "targetCode": "INFLUENZA_A", "value": 42.5 },
@@ -26,6 +26,4 @@ message ID and content is idempotent; changed content returns
 `READER_RAW_PAYLOAD_RETENTION_DAYS`; expired raw JSON is cleared during later
 ingestion while message audit metadata remains.
 
-Wokwi values are synthetic signals only. They are not clinically validated
-measurements, probabilities, concentrations, or diagnostic results. Direct Wokwi
-networking remains optional.
+The submitted values are synthetic signals used to exercise the software workflow. The final demo uses this JSON API. Live Wokwi networking, ESP32, and physical sensor integration are outside the final academic delivery scope.

@@ -1,6 +1,6 @@
 # AptaSense
 
-A research and teaching prototype for a synthetic eight-target respiratory-virus testing workflow. It provides role-aware order management, a source-scoped testing station, simulated reader ingestion, deterministic result processing, and an authenticated web interface.
+A research and teaching prototype for a synthetic eight-target respiratory-virus testing workflow. It provides role-aware order management, a source-scoped testing station, synthetic JSON reader ingestion, deterministic result processing, and an authenticated web interface.
 
 The platform models operational software around a testing workflow; it does **not** perform biological detection. All patients, signals, targets, thresholds, and outcomes are synthetic.
 
@@ -26,7 +26,7 @@ flowchart LR
   Auth[Supabase Auth] -->|JWKS verification| API
   API --> DB[(Private PostgreSQL respiratory schema)]
   API --> Hospital[Mock hospital service<br/>synthetic patients only]
-  Reader[Simulator or reader client] -->|Device credential| API
+  Reader[Synthetic JSON client] -->|Device credential| API
   API --> Results[Deterministic synthetic processing<br/>and result history]
 ```
 
@@ -42,7 +42,7 @@ The API is the authorization boundary. Application tables live in the private `r
 1. In the Doctor workspace, choose **New test** and select **Synthetic Mock Hospital**. For the demo, use TC `00000000001` and birth date `1990-01-01`.
 2. Select **Find or register patient**. AptaSense assigns an identifier on the first visit and displays the existing identifier and branch test history on return visits. **Create test** assigns the next test ID, such as `T-0004`.
 3. Open the test from **Station queue**. Verify the TC number, birth date, and AptaSense patient identifier, then register and verify the sample. The queue shows completed tests by default and offers an **Active queue** filter.
-4. Create and start an attempt on the configured demo reader. Follow the [demo runbook](docs/demo.md) for the reader submission and result review.
+4. Create and start an attempt on the configured demo reader. Submit synthetic JSON through the existing reader API. Follow the [demo runbook](docs/demo.md) for the submission and result review.
 5. Open the result in the Doctor workspace. The latest panel appears first, with notes and test activity below. To send a note to the operator, select **Share with Testing Station** before saving it.
 
 An Admin can use **Switch workspace** to demonstrate both workflows. Doctors can open test details and results for their own authorized orders. Admins can open them across their assigned sources.
@@ -53,6 +53,7 @@ For an already configured Supabase Cloud demo, run the following from the reposi
 
 ```bash
 corepack pnpm install --frozen-lockfile
+corepack pnpm --dir web install --ignore-workspace --frozen-lockfile
 corepack pnpm dev:cloud
 ```
 
@@ -190,17 +191,17 @@ Additional useful commands: `corepack pnpm openapi:export`, `corepack pnpm docs:
 - React Doctor and Testing Station routes, authenticated workspaces, and responsive styling
 - Local browser acceptance for sign-in, Doctor, and Testing Station flows at desktop and tablet widths
 
-### Verified locally
+### Historical local verification
 
 - PostgreSQL integration suite: 37 passed, 0 failed against local Supabase PostgreSQL after applying migrations.
 - Frontend typecheck, lint, tests, and production build pass; sign-in, Doctor, and Testing Station flows were reviewed at desktop and tablet widths.
 
-See the [AptaSense improvement plan](docs/plans/DEMO_READINESS.md) for the demo and project backlog.
+See the [final readiness checklist](docs/plans/DEMO_READINESS.md) for the evidence to collect from the delivery commit.
 
-### Planned or explicitly out of scope
+### Outside the final academic delivery scope
 
 - Clinical validation, real patient data, diagnostic use, and production deployment
-- Real laboratory hardware, aptamer assays, ESP32 integration, or biological detection
+- Live Wokwi networking, ESP32 and physical sensor integration, real laboratory hardware, aptamer assays, and biological detection
 - A production hospital integration credential lifecycle and real external hospital contract
 
 ## Repository structure

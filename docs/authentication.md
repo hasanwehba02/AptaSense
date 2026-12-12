@@ -4,7 +4,7 @@ Chunk 4 establishes three separate authentication paths. Implemented protected r
 
 ## Human users
 
-Supabase Auth is the human identity provider for the prototype. The verified project exposes an ES256 public signing key at its JWKS endpoint. The backend verifies each access token's signature, issuer, audience, expiry, and subject. The expected values are configured with `SUPABASE_AUTH_ISSUER` and `SUPABASE_AUTH_AUDIENCE`.
+Supabase Auth is the human identity provider for the prototype. The project historically exposed an ES256 public signing key at its JWKS endpoint. The backend accepts ES256 and RS256 tokens, requires an expiration claim, and verifies the signature, issuer, audience, expiry, and subject. Confirm the target Auth issuer publishes the active signing key before the final browser rehearsal. The expected values are configured with `SUPABASE_AUTH_ISSUER` and `SUPABASE_AUTH_AUDIENCE`.
 
 Human requests use:
 
@@ -40,7 +40,7 @@ Use `--role ADMIN --display-name "Synthetic Admin"` for the local synthetic admi
 
 Source-scoped permissions require both an allowed role and an explicit source assignment. Global user, device, and processing-configuration management requires `ADMIN` and does not accept a source parameter.
 
-The prototype grants `READ_ORDER_WORKLIST` to doctors and administrators. It returns all orders in their assigned sources, regardless of creator. This preserves the existing source-scoped authorization model for synthetic data; it is not a claim that source membership alone is sufficient in a production hospital. No permission is derived from JWT user metadata.
+Doctors can list and open their own orders within assigned sources. Administrators can list and open orders from any creator within their assigned sources. The Testing Station uses a separate, source-scoped queue. Patient intake history can include test numbers, states, and timestamps from other doctors in the selected source, with order IDs and latest outcomes withheld. JWT user metadata grants no application permissions.
 
 ## Reader devices
 

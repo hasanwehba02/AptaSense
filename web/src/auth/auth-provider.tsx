@@ -6,6 +6,7 @@ import {
 	useContext,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 } from "react";
 import { getSupabaseClient } from "./supabase";
@@ -33,7 +34,7 @@ type AuthContextValue = {
 	authNotice: string | null;
 	signIn: (email: string, password: string) => Promise<void>;
 	signOut: () => Promise<void>;
-	handleUnauthorized: () => Promise<void>;
+	handleUnauthorized: (token: string | null) => Promise<void>;
 	getAccessToken: () => Promise<string | null>;
 };
 
@@ -46,15 +47,21 @@ export function AuthProvider({
 	children: ReactNode;
 	client?: AuthClient;
 }) {
-	const [session, setSession] = useState<Session | null>(null);
+	const [session, setSessionState] = useState<Session | null>(null);
+	const currentSession = useRef<Session | null>(null);
+	const setSession = useCallback((nextSession: Session | null) => {
+		currentSession.current = nextSession;
+		setSessionState(nextSession);
+	}, []);
 	const [isLoading, setIsLoading] = useState(true);
 	const [authNotice, setAuthNotice] = useState<string | null>(null);
 
 	useEffect(() => {
 		let mounted = true;
+		let receivedAuthEvent = false;
 		const restore = async () => {
 			const { data, error } = await client.auth.getSession();
-			if (mounted && !error) {
+			if (mounted && !receivedAuthEvent && !error) {
 				setSession(data.session);
 			}
 			if (mounted) {
@@ -65,6 +72,7 @@ export function AuthProvider({
 
 		const { data } = client.auth.onAuthStateChange((_event, nextSession) => {
 			if (mounted) {
+				receivedAuthEvent = true;
 				setSession(nextSession);
 				if (nextSession) setAuthNotice(null);
 				setIsLoading(false);
@@ -75,7 +83,7 @@ export function AuthProvider({
 			mounted = false;
 			data.subscription.unsubscribe();
 		};
-	}, [client]);
+	}, [client, setSession]);
 
 	const signIn = useCallback(
 		async (email: string, password: string) => {
@@ -92,17 +100,24 @@ export function AuthProvider({
 	);
 
 	const signOut = useCallback(async () => {
+		const signingOutToken = currentSession.current?.access_token;
 		const { error } = await client.auth.signOut();
-		setSession(null);
+		if (currentSession.current?.access_token === signingOutToken) {
+			setSession(null);
+		}
 		if (error) {
 			throw error;
 		}
-	}, [client]);
+	}, [client, setSession]);
 
-	const handleUnauthorized = useCallback(async () => {
-		setAuthNotice("Your session is no longer authorized. Sign in again.");
-		await signOut();
-	}, [signOut]);
+	const handleUnauthorized = useCallback(
+		async (token: string | null) => {
+			if (!token || token !== currentSession.current?.access_token) return;
+			setAuthNotice("Your session is no longer authorized. Sign in again.");
+			await signOut();
+		},
+		[signOut],
+	);
 
 	const getAccessToken = useCallback(
 		async () => session?.access_token ?? null,

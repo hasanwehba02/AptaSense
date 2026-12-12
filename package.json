@@ -34,7 +34,9 @@
     "test:database": "tsx --test tests/database/**/*.test.ts",
     "test:database:repeat": "for run in 1 2 3 4 5; do pnpm test:database || exit 1; done",
     "test:mock-database": "tsx --test tests/mock-hospital/database.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "knip": "knip",
+    "jscpd": "jscpd src tests scripts web/src --config .jscpd.json --format javascript,typescript --threshold 5"
   },
   "dependencies": {
     "@fastify/swagger": "9.9.2",
@@ -47,6 +49,9 @@
     "@biomejs/biome": "2.5.15",
     "@types/node": "26.6.5",
     "@types/pg": "8.23.1",
+    "jscpd": "5.4.2",
+    "knip": "6.44.1",
+    "lefthook": "2.2.2",
     "supabase": "2.120.0",
     "tsx": "4.23.15",
     "typescript": "7.0.2"

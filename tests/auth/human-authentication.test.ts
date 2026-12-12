@@ -11,11 +11,11 @@ import {
 const issuer = "https://project-ref.supabase.co/auth/v1";
 const audience = "authenticated";
 
-async function tokenFixture() {
-	const { privateKey, publicKey } = await generateKeyPair("ES256");
+async function tokenFixture(algorithm = "ES256") {
+	const { privateKey, publicKey } = await generateKeyPair(algorithm);
 	const jwk = await exportJWK(publicKey);
 	jwk.kid = "test-key";
-	jwk.alg = "ES256";
+	jwk.alg = algorithm;
 	const verifier = createSupabaseTokenVerifier({
 		issuer,
 		audience,
@@ -25,19 +25,21 @@ async function tokenFixture() {
 	async function sign(
 		overrides: {
 			audience?: string;
-			expiresAt?: string;
+			expiresAt?: string | null;
 			issuer?: string;
 			subject?: string;
 		} = {},
 	) {
-		return new SignJWT({ role: "authenticated" })
-			.setProtectedHeader({ alg: "ES256", kid: "test-key" })
+		const token = new SignJWT({ role: "authenticated" })
+			.setProtectedHeader({ alg: algorithm, kid: "test-key" })
 			.setIssuer(overrides.issuer ?? issuer)
 			.setAudience(overrides.audience ?? audience)
 			.setSubject(overrides.subject ?? "auth-user-1")
-			.setIssuedAt()
-			.setExpirationTime(overrides.expiresAt ?? "5m")
-			.sign(privateKey);
+			.setIssuedAt();
+		if (overrides.expiresAt !== null) {
+			token.setExpirationTime(overrides.expiresAt ?? "5m");
+		}
+		return token.sign(privateKey);
 	}
 
 	return { verifier, sign };
@@ -49,6 +51,26 @@ describe("Supabase human authentication", () => {
 		assert.deepEqual(await fixture.verifier.verify(await fixture.sign()), {
 			subject: "auth-user-1",
 		});
+	});
+
+	it("accepts RS256 and rejects algorithms outside the Supabase allowlist", async () => {
+		const rsa = await tokenFixture("RS256");
+		assert.deepEqual(await rsa.verifier.verify(await rsa.sign()), {
+			subject: "auth-user-1",
+		});
+		const unsupported = await tokenFixture("ES384");
+		await assert.rejects(
+			unsupported.verifier.verify(await unsupported.sign()),
+			AuthenticationError,
+		);
+	});
+
+	it("requires an expiration claim", async () => {
+		const fixture = await tokenFixture();
+		await assert.rejects(
+			fixture.verifier.verify(await fixture.sign({ expiresAt: null })),
+			AuthenticationError,
+		);
 	});
 
 	it("rejects expired, wrong-issuer, wrong-audience, and bad-signature tokens", async () => {

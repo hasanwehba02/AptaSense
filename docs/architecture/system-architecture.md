@@ -9,7 +9,7 @@ flowchart LR
     Doctor[Doctor Dashboard] -->|Bearer JWT| API[Fastify API]
     Operator[Testing Station] -->|Bearer JWT| API
     Admin[Administrator] -->|Bearer JWT| API
-    Reader[Wokwi JSON bridge or reader] -->|Device key| API
+    Reader[Synthetic JSON client] -->|Device key| API
     API -->|patient verification| Mock[Separate synthetic mock hospital]
     API -->|least-privilege login| DB[(Private respiratory PostgreSQL schema)]
     Mock --> MockDB[(Separate mock-hospital PostgreSQL)]
@@ -170,4 +170,4 @@ Omitted/null/out-of-range readings remain explicit invalid outcomes. Reprocessin
 
 Runtime needs the backend, a platform PostgreSQL database, and the configured hospital adapter; the timeout worker runs in the backend process. Supabase MCP is administration tooling only. Local reliability verification uses disposable PostgreSQL 16 in Docker; production hosting is not defined here.
 
-The React Doctor and Testing Station frontends, including role-aware worklists and patient-verification workflow, are implemented. Push status delivery, outbound hospital result delivery, a FHIR interface, and direct Wokwi network integration are not implemented. The JSON reader bridge is the supported simulator path.
+The React Doctor and Testing Station frontends, including role-aware worklists and patient-verification workflow, are implemented. Push status delivery, outbound hospital result delivery, a FHIR interface, and direct Wokwi network integration are outside the final delivery scope. The supported demonstration path is authenticated synthetic JSON ingestion.

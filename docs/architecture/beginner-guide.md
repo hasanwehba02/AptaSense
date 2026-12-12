@@ -6,11 +6,9 @@ This project explores a possible respiratory-virus testing system. It is a unive
 
 The simulated reader has eight channels. Each channel stands for one target group. The values are synthetic sensor responses. They are not viral loads, probabilities, concentrations, or confidence scores.
 
-## What the device does
+## How the demo supplies reader data
 
-The current Wokwi/ESP32 setup produces eight simulated measurements. Potentiometers stand in for sensor channels. LEDs can show a local simulation state, but LED states are not official results.
-
-A future physical reader could replace the simulator. The backend should not need new core logic when the transport changes.
+The demo posts synthetic channel readings as authenticated JSON through the existing reader API. Wokwi, ESP32, and physical sensor integration are outside the final delivery scope.
 
 ## What the backend does
 

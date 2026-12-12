@@ -182,6 +182,16 @@ function renderRouter(
 	);
 }
 
+it("redirects an unauthenticated doctor deep link to sign-in", async () => {
+	renderRouter("/doctor", createAuthClient(null), apiFor(["DOCTOR_DASHBOARD"]));
+	expect(
+		await screen.findByRole("button", { name: /sign in/i }),
+	).toBeInTheDocument();
+	expect(
+		screen.queryByRole("heading", { name: "Doctor dashboard" }),
+	).not.toBeInTheDocument();
+});
+
 it("routes a doctor directly to the doctor workspace", async () => {
 	renderRouter(
 		"/doctor",

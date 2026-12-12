@@ -8,7 +8,7 @@
 
 Never place real patient data or credentials in this repository. Copy `.env.example` to ignored `.env` files and replace placeholders locally.
 
-Set `PAGINATION_CURSOR_SECRET` to at least 32 random bytes. It signs opaque worklist cursors and must remain backend-only; changing it invalidates outstanding cursors safely.
+Set `PAGINATION_CURSOR_SECRET` to at least 32 random bytes. It signs opaque worklist cursors and keys patient registry digests. Keep it backend-only and stable across restarts so returning synthetic patients can still be matched.
 
 ## Database connectivity
 
@@ -71,7 +71,7 @@ pnpm mock-hospital:dev
 
 No Docker or PostgreSQL connection is required in the default `MOCK_HOSPITAL_MODE=memory`. To test the optional PostgreSQL mode, set `MOCK_HOSPITAL_MODE=postgres` and run `pnpm mock-db:start` first.
 
-See [Local synthetic demo](demo.md) for platform setup, authentication prerequisites, and the complete flow. Direct Wokwi networking is optional; the supported primary reader path is authenticated JSON import.
+See [Local synthetic demo](demo.md) for platform setup, authentication prerequisites, and the complete flow. The final demo uses authenticated synthetic JSON import. Live Wokwi networking, ESP32, and physical sensor integration are outside the delivery scope.
 
 ## Build
 

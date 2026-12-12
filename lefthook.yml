@@ -1,0 +1,18 @@
+pre-commit:
+  jobs:
+    - name: gitleaks-staged
+      run: |
+        command -v gitleaks >/dev/null 2>&1 || { echo "Install Gitleaks CLI (https://github.com/gitleaks/gitleaks#installing) to run the staged secret check." >&2; exit 127; }
+        set -o pipefail
+        git diff --cached --no-ext-diff --unified=0 --binary | awk '/^diff --git / { in_hunk=0; next } /^@@/ { in_hunk=1; next } in_hunk && /^\+/ { print substr($0, 2) }' | gitleaks stdin --redact --no-banner
+
+pre-push:
+  jobs:
+    - name: knip
+      run: pnpm knip --no-progress --no-exit-code
+    - name: jscpd
+      run: pnpm jscpd
+    - name: osv-scanner
+      run: |
+        command -v osv-scanner >/dev/null 2>&1 || { echo "Install OSV-Scanner v2 CLI (https://github.com/google/osv-scanner) to run the dependency check." >&2; exit 127; }
+        osv-scanner scan source --recursive .

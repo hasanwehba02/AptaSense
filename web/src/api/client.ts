@@ -56,7 +56,7 @@ const readError = async (response: Response): Promise<ApiError> => {
 export type ApiClientOptions = {
 	baseUrl: string;
 	getAccessToken: () => Promise<string | null>;
-	onUnauthorized?: () => void | Promise<void>;
+	onUnauthorized?: (token: string | null) => void | Promise<void>;
 	fetchImpl?: typeof fetch;
 };
 
@@ -112,7 +112,7 @@ export class ApiClient {
 			const error = await readError(response);
 			if (error.status === 401) {
 				try {
-					await this.options.onUnauthorized?.();
+					await this.options.onUnauthorized?.(token);
 				} catch {
 					// The server's 401 remains the actionable error if local sign-out also fails.
 				}
